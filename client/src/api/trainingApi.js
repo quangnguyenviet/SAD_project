@@ -1,0 +1,35 @@
+const BASE_URL = import.meta.env.VITE_CORE_API_URL || 'http://localhost:8082'
+
+async function parseResponse(response, fallbackMessage) {
+  if (!response.ok) {
+    const errorText = await response.text()
+    throw new Error(errorText || fallbackMessage)
+  }
+  return response.json()
+}
+
+export async function getRoiArchitectures() {
+  const response = await fetch(`${BASE_URL}/api/training/roi/architectures`)
+  return parseResponse(response, 'Không tải được danh sách kiến trúc model')
+}
+
+export async function getRoiDatasetVersions(datasetName) {
+  const response = await fetch(
+    `${BASE_URL}/api/training/roi/dataset-versions?datasetName=${encodeURIComponent(datasetName)}`,
+  )
+  return parseResponse(response, 'Không tải được danh sách dataset version')
+}
+
+export async function startRoiTraining(payload) {
+  const response = await fetch(`${BASE_URL}/api/training/roi/start`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  })
+  return parseResponse(response, 'Không thể bắt đầu huấn luyện')
+}
+
+export async function getTrainingProgress(jobId) {
+  const response = await fetch(`${BASE_URL}/api/training/roi/jobs/${jobId}/progress`)
+  return parseResponse(response, 'Không tải được tiến trình huấn luyện')
+}

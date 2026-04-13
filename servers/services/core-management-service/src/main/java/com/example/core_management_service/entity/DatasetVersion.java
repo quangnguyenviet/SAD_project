@@ -29,8 +29,14 @@ public class DatasetVersion {
     @JoinColumn(name = "dataset_id", nullable = false)
     private Dataset dataset;
 
+    @Column(nullable = false)
+    private String name;
+
     @Column(name = "train_ratio", nullable = false)
     private Double trainRatio;
+
+    @Column(name = "validation_ratio", nullable = false)
+    private Double validationRatio;
 
     @Column(name = "test_ratio", nullable = false)
     private Double testRatio;
