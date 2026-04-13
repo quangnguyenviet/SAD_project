@@ -1,6 +1,6 @@
 -- ==========================================
 -- Core Management Service - Initial schema
--- Scope: Data Management + Training modules
+-- Scope: Data Management + Training modules (merged model + training record)
 -- Note: Temporarily skip user/project related parts
 -- ==========================================
 
@@ -63,42 +63,45 @@ CREATE TABLE annotations (
         ON DELETE CASCADE
 );
 
-    CREATE TABLE dataset_versions (
-        id BIGSERIAL PRIMARY KEY,
-        dataset_id BIGINT NOT NULL,
-        train_ratio DOUBLE PRECISION NOT NULL,
-        test_ratio DOUBLE PRECISION NOT NULL,
-        image_size INT,
-        storage_url TEXT,
-        created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-        CONSTRAINT fk_dataset_versions_dataset
+CREATE TABLE dataset_versions (
+    id BIGSERIAL PRIMARY KEY,
+    dataset_id BIGINT NOT NULL,
+    name VARCHAR(255) NOT NULL,
+    train_ratio DOUBLE PRECISION NOT NULL,
+    validation_ratio DOUBLE PRECISION NOT NULL,
+    test_ratio DOUBLE PRECISION NOT NULL,
+    image_size INT,
+    storage_url TEXT,
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT fk_dataset_versions_dataset
         FOREIGN KEY (dataset_id)
         REFERENCES datasets (id)
         ON DELETE CASCADE
-    );
+);
 
 -- ---------- Training ----------
 CREATE TABLE models (
     id BIGSERIAL PRIMARY KEY,
     name VARCHAR(255) NOT NULL,
-    task_type model_task_type NOT NULL
-);
-
-CREATE TABLE training_jobs (
-    id BIGSERIAL PRIMARY KEY,
-    model_id BIGINT NOT NULL,
-    dataset_id BIGINT NOT NULL,
+    dataset_version_id BIGINT NOT NULL,
+    task_type model_task_type NOT NULL,
+    architecture VARCHAR(255) NOT NULL,
     status training_job_status NOT NULL DEFAULT 'QUEUED',
     hyperparameters JSONB,
     metrics JSONB,
     weights_path TEXT,
-    CONSTRAINT fk_training_jobs_model
-        FOREIGN KEY (model_id)
-        REFERENCES models (id)
-        ON DELETE RESTRICT,
-    CONSTRAINT fk_training_jobs_dataset
-        FOREIGN KEY (dataset_id)
-        REFERENCES datasets (id)
+    progress_percent INT,
+    current_epoch INT,
+    total_epoch INT,
+    logs TEXT,
+    error_message TEXT,
+    is_active BOOLEAN NOT NULL DEFAULT FALSE,
+    started_at TIMESTAMP,
+    finished_at TIMESTAMP,
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT fk_models_dataset_version
+        FOREIGN KEY (dataset_version_id)
+        REFERENCES dataset_versions (id)
         ON DELETE RESTRICT
 );
 
@@ -107,5 +110,6 @@ CREATE INDEX idx_images_dataset_id ON images (dataset_id);
 CREATE INDEX idx_annotations_image_id ON annotations (image_id);
 CREATE INDEX idx_label_classes_type ON label_classes (type);
 CREATE INDEX idx_dataset_versions_dataset_id ON dataset_versions (dataset_id);
-CREATE INDEX idx_training_jobs_model_id ON training_jobs (model_id);
-CREATE INDEX idx_training_jobs_dataset_id ON training_jobs (dataset_id);
+CREATE UNIQUE INDEX uk_dataset_versions_name ON dataset_versions (name);
+CREATE INDEX idx_models_dataset_version_id ON models (dataset_version_id);
+CREATE INDEX idx_models_status ON models (status);

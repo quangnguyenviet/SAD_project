@@ -11,28 +11,24 @@ import lombok.Setter;
 @Setter
 public class StartRoiTrainingRequest {
 
-    @NotBlank
-    private String datasetName;
+    private Boolean useExistingVersion;
 
-    @NotBlank
+    private Long datasetVersionId;
+
     private String datasetVersionName;
 
-    @NotNull
     @Min(0)
     @Max(1)
     private Double trainRatio;
 
-    @NotNull
     @Min(0)
     @Max(1)
     private Double validationRatio;
 
-    @NotNull
     @Min(0)
     @Max(1)
     private Double testRatio;
 
-    @NotNull
     @Min(64)
     private Integer imageSize;
 

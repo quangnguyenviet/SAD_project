@@ -13,10 +13,8 @@ export async function getRoiArchitectures() {
   return parseResponse(response, 'Không tải được danh sách kiến trúc model')
 }
 
-export async function getRoiDatasetVersions(datasetName) {
-  const response = await fetch(
-    `${BASE_URL}/api/training/roi/dataset-versions?datasetName=${encodeURIComponent(datasetName)}`,
-  )
+export async function getRoiDatasetVersions() {
+  const response = await fetch(`${BASE_URL}/api/training/roi/dataset-versions`)
   return parseResponse(response, 'Không tải được danh sách dataset version')
 }
 
@@ -32,4 +30,13 @@ export async function startRoiTraining(payload) {
 export async function getTrainingProgress(jobId) {
   const response = await fetch(`${BASE_URL}/api/training/roi/jobs/${jobId}/progress`)
   return parseResponse(response, 'Không tải được tiến trình huấn luyện')
+}
+
+export async function getTrainingModelResults(modelId, limit = 24) {
+  const response = await fetch(`${BASE_URL}/api/training/roi/models/${modelId}/results?limit=${limit}`)
+  return parseResponse(response, 'Không tải được kết quả model')
+}
+
+export function getTrainingResultImageUrl(modelId, relativePath) {
+  return `${BASE_URL}/api/training/roi/models/${modelId}/files?relativePath=${encodeURIComponent(relativePath)}`
 }

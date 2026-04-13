@@ -9,16 +9,15 @@ import com.example.core_management_service.entity.Annotation;
 import com.example.core_management_service.entity.Dataset;
 import com.example.core_management_service.entity.DatasetVersion;
 import com.example.core_management_service.entity.Image;
-import com.example.core_management_service.entity.TrainingJob;
 import com.example.core_management_service.entity.enums.DatasetType;
 import com.example.core_management_service.entity.enums.ModelTaskType;
 import com.example.core_management_service.entity.enums.TrainingJobStatus;
+import com.example.core_management_service.enums.DatasetNameEnum;
 import com.example.core_management_service.repository.AnnotationRepository;
 import com.example.core_management_service.repository.AiModelRepository;
 import com.example.core_management_service.repository.DatasetRepository;
 import com.example.core_management_service.repository.DatasetVersionRepository;
 import com.example.core_management_service.repository.ImageRepository;
-import com.example.core_management_service.repository.TrainingJobRepository;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.transaction.Transactional;
 import java.awt.image.BufferedImage;
@@ -59,7 +58,6 @@ public class RoiTrainingService {
     private final ImageRepository imageRepository;
     private final AnnotationRepository annotationRepository;
     private final AiModelRepository aiModelRepository;
-    private final TrainingJobRepository trainingJobRepository;
     private final ObjectMapper objectMapper;
 
     @Value("${app.ai-service.base-url:http://localhost:8000}")
@@ -75,9 +73,9 @@ public class RoiTrainingService {
         return List.of("YOLOv8", "YOLOv7", "YOLOv5", "RT-DETR");
     }
 
-    public List<DatasetVersionItemResponse> getRoiDatasetVersions(String datasetName) {
-        Dataset dataset = datasetRepository.findByName(datasetName)
-                .orElseThrow(() -> new IllegalArgumentException("Không tìm thấy dataset: " + datasetName));
+    public List<DatasetVersionItemResponse> getRoiDatasetVersions() {
+        Dataset dataset = datasetRepository.findByName(DatasetNameEnum.ROI_DATASET.name())
+                .orElseThrow(() -> new IllegalArgumentException("Không tìm thấy dataset: " + DatasetNameEnum.ROI_DATASET.name()));
 
         return datasetVersionRepository.findByDatasetIdOrderByCreatedAtDesc(dataset.getId())
                 .stream()
@@ -97,71 +95,105 @@ public class RoiTrainingService {
 
     @Transactional
     public StartRoiTrainingResponse startTrainingWithNewDatasetVersion(StartRoiTrainingRequest request) {
-        validateRatios(request.getTrainRatio(), request.getValidationRatio(), request.getTestRatio());
+        Dataset dataset = datasetRepository.findByName(DatasetNameEnum.ROI_DATASET.name())
+                .orElseThrow(() -> new IllegalArgumentException("Không tìm thấy dataset: " + DatasetNameEnum.ROI_DATASET.name()));
 
-        if (datasetVersionRepository.existsByName(request.getDatasetVersionName())) {
-            throw new IllegalArgumentException("Dataset version name đã tồn tại: " + request.getDatasetVersionName());
+        boolean useExistingVersion = Boolean.TRUE.equals(request.getUseExistingVersion());
+        DatasetVersion savedVersion;
+        PreparedDatasetVersion preparedDataset = null;
+
+        if (useExistingVersion) {
+            if (request.getDatasetVersionId() == null) {
+                throw new IllegalArgumentException("Vui lòng chọn dataset version có sẵn");
+            }
+            savedVersion = datasetVersionRepository.findById(request.getDatasetVersionId())
+                    .orElseThrow(() -> new IllegalArgumentException("Không tìm thấy dataset version: " + request.getDatasetVersionId()));
+//            if (savedVersion.getDataset() == null || !Objects.equals(savedVersion.getDataset().getId(), dataset.getId())) {
+//                throw new IllegalArgumentException("Dataset version không thuộc ROI dataset mặc định");
+//            }
+        } else {
+            if (request.getDatasetVersionName() == null || request.getDatasetVersionName().isBlank()) {
+                throw new IllegalArgumentException("Vui lòng nhập tên dataset version mới");
+            }
+            if (request.getTrainRatio() == null || request.getValidationRatio() == null || request.getTestRatio() == null) {
+                throw new IllegalArgumentException("Thiếu tỷ lệ train/validation/test");
+            }
+            if (request.getImageSize() == null) {
+                throw new IllegalArgumentException("Thiếu image size");
+            }
+
+            validateRatios(request.getTrainRatio(), request.getValidationRatio(), request.getTestRatio());
+
+            if (datasetVersionRepository.existsByName(request.getDatasetVersionName())) {
+                throw new IllegalArgumentException("Dataset version name đã tồn tại: " + request.getDatasetVersionName());
+            }
+
+            preparedDataset = buildYoloDatasetVersion(dataset, request);
+
+            DatasetVersion version = new DatasetVersion();
+            version.setDataset(dataset);
+            version.setName(request.getDatasetVersionName());
+            version.setTrainRatio(request.getTrainRatio());
+            version.setValidationRatio(request.getValidationRatio());
+            version.setTestRatio(request.getTestRatio());
+            version.setImageSize(request.getImageSize());
+            version.setStorageUrl(preparedDataset.storageUrl());
+            savedVersion = datasetVersionRepository.save(version);
         }
 
-        Dataset dataset = datasetRepository.findByName(request.getDatasetName())
-                .orElseThrow(() -> new IllegalArgumentException("Không tìm thấy dataset: " + request.getDatasetName()));
+        Integer trainingImageSize = resolveTrainingImageSize(request, savedVersion);
+        String modelName = "model_" + System.currentTimeMillis();
 
-        if (dataset.getType() != DatasetType.OBJECT_DETECTION) {
-            throw new IllegalArgumentException("Dataset phải thuộc loại OBJECT_DETECTION để train ROI");
+        AiModel model = new AiModel();
+        model.setName(modelName);
+        model.setTaskType(ModelTaskType.DETECT_FIELD);
+        model.setArchitecture(request.getModelArchitecture());
+        model.setDatasetVersion(savedVersion);
+        model.setStatus(TrainingJobStatus.QUEUED);
+        Map<String, Object> hyperparameters = new LinkedHashMap<>();
+        hyperparameters.put("epochs", request.getEpochs());
+        hyperparameters.put("batchSize", request.getBatchSize());
+        hyperparameters.put("modelArchitecture", request.getModelArchitecture());
+        hyperparameters.put("datasetVersionId", savedVersion.getId());
+        hyperparameters.put("datasetVersionName", savedVersion.getName());
+        hyperparameters.put("imageSize", trainingImageSize);
+        hyperparameters.put("datasetStorageUrl", savedVersion.getStorageUrl());
+        hyperparameters.put("useExistingVersion", useExistingVersion);
+        if (preparedDataset != null) {
+            hyperparameters.put("classNames", preparedDataset.classNames());
+            hyperparameters.put("imageCount", preparedDataset.imageCount());
         }
+        model.setHyperparameters(hyperparameters);
+            model.setProgressPercent(0);
+            model.setCurrentEpoch(0);
+            model.setTotalEpoch(request.getEpochs());
+            model.setLogs("Job đã được tạo và đang chờ xử lý...");
+            model.setIsActive(false);
+            AiModel savedModel = aiModelRepository.save(model);
 
-        PreparedDatasetVersion preparedDataset = buildYoloDatasetVersion(dataset, request);
+            InMemoryProgress progress = new InMemoryProgress(savedModel.getId(), request.getEpochs());
+            progressStore.put(savedModel.getId(), progress);
 
-        DatasetVersion version = new DatasetVersion();
-        version.setDataset(dataset);
-        version.setName(request.getDatasetVersionName());
-        version.setTrainRatio(request.getTrainRatio());
-        version.setValidationRatio(request.getValidationRatio());
-        version.setTestRatio(request.getTestRatio());
-        version.setImageSize(request.getImageSize());
-        version.setStorageUrl(preparedDataset.storageUrl());
-        DatasetVersion savedVersion = datasetVersionRepository.save(version);
+            CompletableFuture.runAsync(() -> executeTraining(savedModel.getId(), request, savedVersion));
 
-        AiModel model = aiModelRepository
-                .findByNameAndTaskType(request.getModelArchitecture(), ModelTaskType.DETECT_FIELD)
-                .orElseGet(() -> {
-                    AiModel newModel = new AiModel();
-                    newModel.setName(request.getModelArchitecture());
-                    newModel.setTaskType(ModelTaskType.DETECT_FIELD);
-                    return aiModelRepository.save(newModel);
-                });
-
-        TrainingJob job = new TrainingJob();
-        job.setModel(model);
-        job.setDataset(dataset);
-        job.setStatus(TrainingJobStatus.QUEUED);
-        job.setHyperparameters(Map.of(
-                "epochs", request.getEpochs(),
-                "batchSize", request.getBatchSize(),
-                "modelArchitecture", request.getModelArchitecture(),
-                "datasetVersionId", savedVersion.getId(),
-                "datasetVersionName", savedVersion.getName(),
-                "imageSize", request.getImageSize(),
-                "datasetStorageUrl", savedVersion.getStorageUrl(),
-                "classNames", preparedDataset.classNames(),
-                "imageCount", preparedDataset.imageCount()
-        ));
-        TrainingJob savedJob = trainingJobRepository.save(job);
-
-        InMemoryProgress progress = new InMemoryProgress(savedJob.getId(), request.getEpochs());
-        progressStore.put(savedJob.getId(), progress);
-
-        CompletableFuture.runAsync(() -> executeTraining(savedJob.getId(), request, savedVersion));
-
-        return new StartRoiTrainingResponse(savedJob.getId(), savedVersion.getId(), TrainingJobStatus.QUEUED);
+            return new StartRoiTrainingResponse(savedModel.getId(), savedVersion.getId(), TrainingJobStatus.QUEUED);
     }
 
     public TrainingProgressResponse getTrainingProgress(Long jobId) {
         InMemoryProgress progress = progressStore.get(jobId);
         if (progress == null) {
-            TrainingJob job = trainingJobRepository.findById(jobId)
-                    .orElseThrow(() -> new IllegalArgumentException("Không tìm thấy training job: " + jobId));
-            return new TrainingProgressResponse(jobId, job.getStatus(), 0, 0, 0, List.of("Không có tiến trình realtime."));
+            AiModel model = aiModelRepository.findById(jobId)
+                .orElseThrow(() -> new IllegalArgumentException("Không tìm thấy model/training record: " + jobId));
+            return new TrainingProgressResponse(
+                jobId,
+                model.getStatus(),
+                model.getCurrentEpoch() == null ? 0 : model.getCurrentEpoch(),
+                model.getTotalEpoch() == null ? 0 : model.getTotalEpoch(),
+                model.getProgressPercent() == null ? 0 : model.getProgressPercent(),
+                model.getLogs() == null || model.getLogs().isBlank()
+                    ? List.of("Không có tiến trình realtime.")
+                    : List.of(model.getLogs().split(System.lineSeparator()))
+            );
         }
 
         return new TrainingProgressResponse(
@@ -179,7 +211,7 @@ public class RoiTrainingService {
             InMemoryProgress progress = progressStore.get(jobId);
             progress.status = TrainingJobStatus.TRAINING;
             progress.log("Bắt đầu huấn luyện ROI model " + request.getModelArchitecture() + " qua FastAPI");
-            updateJobStatus(jobId, TrainingJobStatus.TRAINING);
+            updateModelStatus(jobId, TrainingJobStatus.TRAINING);
 
             notifyFastApi(jobId, request, version, progress);
 
@@ -200,16 +232,17 @@ public class RoiTrainingService {
                 progress.progressPercent = fastProgress.progressPercent();
                 progress.status = mapTrainingStatus(fastProgress.status());
                 progress.replaceLogs(fastProgress.logs());
+                updateModelProgress(jobId, progress);
 
                 if (progress.status == TrainingJobStatus.COMPLETED) {
-                    updateJobCompleted(
+                    updateModelCompleted(
                             jobId,
                             fastProgress.metrics() == null ? Map.of() : fastProgress.metrics(),
                             fastProgress.weightsPath()
                     );
                     finished = true;
                 } else if (progress.status == TrainingJobStatus.FAILED) {
-                    updateJobStatus(jobId, TrainingJobStatus.FAILED);
+                    updateModelStatus(jobId, TrainingJobStatus.FAILED);
                     finished = true;
                 }
             }
@@ -217,7 +250,7 @@ public class RoiTrainingService {
             if (!finished) {
                 progress.status = TrainingJobStatus.FAILED;
                 progress.log("Quá thời gian chờ progress từ FastAPI");
-                updateJobStatus(jobId, TrainingJobStatus.FAILED);
+                updateModelStatus(jobId, TrainingJobStatus.FAILED);
             }
         } catch (Exception ex) {
             InMemoryProgress progress = progressStore.get(jobId);
@@ -225,7 +258,7 @@ public class RoiTrainingService {
                 progress.status = TrainingJobStatus.FAILED;
                 progress.log("Training failed: " + ex.getMessage());
             }
-            updateJobStatus(jobId, TrainingJobStatus.FAILED);
+            updateModelStatus(jobId, TrainingJobStatus.FAILED);
         }
     }
 
@@ -240,7 +273,7 @@ public class RoiTrainingService {
             payload.put("modelArchitecture", request.getModelArchitecture());
             payload.put("epochs", request.getEpochs());
             payload.put("batchSize", request.getBatchSize());
-            payload.put("imageSize", request.getImageSize());
+            payload.put("imageSize", resolveTrainingImageSize(request, version));
 
             String json = objectMapper.writeValueAsString(payload);
                 String payloadB64 = Base64.getEncoder().encodeToString(json.getBytes(StandardCharsets.UTF_8));
@@ -307,6 +340,16 @@ public class RoiTrainingService {
         }
     }
 
+    private Integer resolveTrainingImageSize(StartRoiTrainingRequest request, DatasetVersion version) {
+        if (request.getImageSize() != null) {
+            return request.getImageSize();
+        }
+        if (version.getImageSize() != null) {
+            return version.getImageSize();
+        }
+        return 640;
+    }
+
     private TrainingJobStatus mapTrainingStatus(String status) {
         try {
             return TrainingJobStatus.valueOf(status.toUpperCase(Locale.ROOT));
@@ -316,20 +359,39 @@ public class RoiTrainingService {
     }
 
     @Transactional
-    protected void updateJobStatus(Long jobId, TrainingJobStatus status) {
-        trainingJobRepository.findById(jobId).ifPresent(job -> {
-            job.setStatus(status);
-            trainingJobRepository.save(job);
+    protected void updateModelStatus(Long modelId, TrainingJobStatus status) {
+        aiModelRepository.findById(modelId).ifPresent(model -> {
+            model.setStatus(status);
+            if (status == TrainingJobStatus.TRAINING && model.getStartedAt() == null) {
+                model.setStartedAt(LocalDateTime.now());
+            }
+            if (status == TrainingJobStatus.FAILED || status == TrainingJobStatus.COMPLETED) {
+                model.setFinishedAt(LocalDateTime.now());
+            }
+            aiModelRepository.save(model);
         });
     }
 
     @Transactional
-    protected void updateJobCompleted(Long jobId, Map<String, Object> metrics, String weightsPath) {
-        trainingJobRepository.findById(jobId).ifPresent(job -> {
-            job.setStatus(TrainingJobStatus.COMPLETED);
-            job.setMetrics(metrics);
-            job.setWeightsPath(weightsPath);
-            trainingJobRepository.save(job);
+    protected void updateModelCompleted(Long modelId, Map<String, Object> metrics, String weightsPath) {
+        aiModelRepository.findById(modelId).ifPresent(model -> {
+            model.setStatus(TrainingJobStatus.COMPLETED);
+            model.setMetrics(metrics);
+            model.setWeightsPath(weightsPath);
+            model.setFinishedAt(LocalDateTime.now());
+            aiModelRepository.save(model);
+        });
+    }
+
+    @Transactional
+    protected void updateModelProgress(Long modelId, InMemoryProgress progress) {
+        aiModelRepository.findById(modelId).ifPresent(model -> {
+            model.setStatus(progress.status);
+            model.setCurrentEpoch(progress.currentEpoch);
+            model.setTotalEpoch(progress.totalEpoch);
+            model.setProgressPercent(progress.progressPercent);
+            model.setLogs(String.join(System.lineSeparator(), progress.logs));
+            aiModelRepository.save(model);
         });
     }
 

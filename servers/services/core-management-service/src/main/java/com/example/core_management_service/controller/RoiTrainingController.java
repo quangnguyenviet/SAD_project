@@ -16,7 +16,6 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
@@ -33,9 +32,9 @@ public class RoiTrainingController {
     }
 
     @GetMapping("/dataset-versions")
-    public ResponseEntity<?> getDatasetVersions(@RequestParam("datasetName") String datasetName) {
+    public ResponseEntity<?> getDatasetVersions() {
         try {
-            List<DatasetVersionItemResponse> response = roiTrainingService.getRoiDatasetVersions(datasetName);
+            List<DatasetVersionItemResponse> response = roiTrainingService.getRoiDatasetVersions();
             return ResponseEntity.ok(response);
         } catch (IllegalArgumentException ex) {
             return ResponseEntity.badRequest().body(ex.getMessage());
