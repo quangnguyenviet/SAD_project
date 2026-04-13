@@ -13,8 +13,13 @@ export async function getRoiArchitectures() {
   return parseResponse(response, 'Không tải được danh sách kiến trúc model')
 }
 
+export async function getRoiModelTypes() {
+  const response = await fetch(`${BASE_URL}/api/models/types`)
+  return parseResponse(response, 'Không tải được danh sách loại model')
+}
+
 export async function getRoiDatasetVersions() {
-  const response = await fetch(`${BASE_URL}/api/training/roi/dataset-versions`)
+  const response = await fetch(`${BASE_URL}/api/datasets/roi/dataset-versions`)
   return parseResponse(response, 'Không tải được danh sách dataset version')
 }
 

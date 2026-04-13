@@ -1,6 +1,5 @@
 package com.example.core_management_service.entity;
 
-import com.example.core_management_service.entity.enums.ModelTaskType;
 import com.example.core_management_service.entity.enums.TrainingJobStatus;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -41,10 +40,9 @@ public class AiModel {
     @JoinColumn(name = "dataset_version_id", nullable = false)
     private DatasetVersion datasetVersion;
 
-    @Enumerated(EnumType.STRING)
-    @JdbcType(PostgreSQLEnumJdbcType.class)
-    @Column(name = "task_type", nullable = false, columnDefinition = "model_task_type")
-    private ModelTaskType taskType;
+    @ManyToOne(fetch = FetchType.LAZY, optional = false)
+    @JoinColumn(name = "model_type_id", nullable = false)
+    private ModelType modelType;
 
     @Column(name = "architecture", nullable = false)
     private String architecture;

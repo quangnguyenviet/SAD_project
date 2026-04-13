@@ -9,8 +9,8 @@ import com.example.core_management_service.entity.Annotation;
 import com.example.core_management_service.entity.Dataset;
 import com.example.core_management_service.entity.DatasetVersion;
 import com.example.core_management_service.entity.Image;
+import com.example.core_management_service.entity.ModelType;
 import com.example.core_management_service.entity.enums.DatasetType;
-import com.example.core_management_service.entity.enums.ModelTaskType;
 import com.example.core_management_service.entity.enums.TrainingJobStatus;
 import com.example.core_management_service.enums.DatasetNameEnum;
 import com.example.core_management_service.repository.AnnotationRepository;
@@ -18,6 +18,7 @@ import com.example.core_management_service.repository.AiModelRepository;
 import com.example.core_management_service.repository.DatasetRepository;
 import com.example.core_management_service.repository.DatasetVersionRepository;
 import com.example.core_management_service.repository.ImageRepository;
+import com.example.core_management_service.repository.ModelTypeRepository;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.transaction.Transactional;
 import java.awt.image.BufferedImage;
@@ -57,6 +58,7 @@ public class RoiTrainingService {
     private final ImageRepository imageRepository;
     private final AnnotationRepository annotationRepository;
     private final AiModelRepository aiModelRepository;
+    private final ModelTypeRepository modelTypeRepository;
     private final ObjectMapper objectMapper;
 
     @Value("${app.ai-service.base-url:http://localhost:8000}")
@@ -72,28 +74,10 @@ public class RoiTrainingService {
         return List.of("YOLOv8", "YOLOv7", "YOLOv5", "RT-DETR");
     }
 
-    public List<DatasetVersionItemResponse> getRoiDatasetVersions() {
-        Dataset dataset = datasetRepository.findByName(DatasetNameEnum.ROI_DATASET.name())
-                .orElseThrow(() -> new IllegalArgumentException("Không tìm thấy dataset: " + DatasetNameEnum.ROI_DATASET.name()));
 
-        return datasetVersionRepository.findByDatasetIdOrderByCreatedAtDesc(dataset.getId())
-                .stream()
-                .map(v -> new DatasetVersionItemResponse(
-                        v.getId(),
-                        dataset.getId(),
-                        dataset.getName(),
-                        v.getName(),
-                        v.getTrainRatio(),
-                        v.getValidationRatio(),
-                        v.getTestRatio(),
-                        v.getImageSize(),
-                        v.getCreatedAt()
-                ))
-                .toList();
-    }
 
     @Transactional
-    public StartRoiTrainingResponse startTrainingWithNewDatasetVersion(StartRoiTrainingRequest request) {
+    public StartRoiTrainingResponse startTraining(StartRoiTrainingRequest request) {
         Dataset dataset = datasetRepository.findByName(DatasetNameEnum.ROI_DATASET.name())
                 .orElseThrow(() -> new IllegalArgumentException("Không tìm thấy dataset: " + DatasetNameEnum.ROI_DATASET.name()));
 
@@ -106,10 +90,8 @@ public class RoiTrainingService {
                 throw new IllegalArgumentException("Vui lòng chọn dataset version có sẵn");
             }
             savedVersion = datasetVersionRepository.findById(request.getDatasetVersionId())
-                    .orElseThrow(() -> new IllegalArgumentException("Không tìm thấy dataset version: " + request.getDatasetVersionId()));
-//            if (savedVersion.getDataset() == null || !Objects.equals(savedVersion.getDataset().getId(), dataset.getId())) {
-//                throw new IllegalArgumentException("Dataset version không thuộc ROI dataset mặc định");
-//            }
+                    .orElseThrow(() -> new IllegalArgumentException("Không tìm thấy dataset version: "
+                            + request.getDatasetVersionId()));
         } else {
             if (request.getDatasetVersionName() == null || request.getDatasetVersionName().isBlank()) {
                 throw new IllegalArgumentException("Vui lòng nhập tên dataset version mới");
@@ -142,10 +124,12 @@ public class RoiTrainingService {
 
         Integer trainingImageSize = resolveTrainingImageSize(request, savedVersion);
         String modelName = "model_" + System.currentTimeMillis();
+        ModelType modelType = modelTypeRepository.findByNameIgnoreCase("DETECT_FIELD")
+            .orElseThrow(() -> new IllegalArgumentException("Không tìm thấy model type: DETECT_FIELD"));
 
         AiModel model = new AiModel();
         model.setName(modelName);
-        model.setTaskType(ModelTaskType.DETECT_FIELD);
+        model.setModelType(modelType);
         model.setArchitecture(request.getModelArchitecture());
         model.setDatasetVersion(savedVersion);
         model.setStatus(TrainingJobStatus.QUEUED);
@@ -323,6 +307,7 @@ public class RoiTrainingService {
         }
     }
 
+//
     private Integer toInt(Object value) {
         if (value == null) {
             return null;
@@ -336,7 +321,7 @@ public class RoiTrainingService {
             return null;
         }
     }
-
+//
     private Integer resolveTrainingImageSize(StartRoiTrainingRequest request, DatasetVersion version) {
         if (request.getImageSize() != null) {
             return request.getImageSize();
@@ -346,7 +331,7 @@ public class RoiTrainingService {
         }
         return 640;
     }
-
+//
     private TrainingJobStatus mapTrainingStatus(String status) {
         try {
             return TrainingJobStatus.valueOf(status.toUpperCase(Locale.ROOT));
@@ -391,7 +376,7 @@ public class RoiTrainingService {
             aiModelRepository.save(model);
         });
     }
-
+//
     private void validateRatios(Double train, Double val, Double test) {
         double sum = train + val + test;
         if (Math.abs(sum - 1.0) > 0.001) {
@@ -562,7 +547,7 @@ public class RoiTrainingService {
                 + "names: [" + String.join(", ", classNames.stream().map(n -> "'" + n + "'").toList()) + "]" + System.lineSeparator();
         Files.writeString(rootDir.resolve("data.yaml"), yaml, StandardCharsets.UTF_8);
     }
-
+//
     private Path resolveImagePath(String storagePath) {
         Path path = Paths.get(storagePath);
         if (path.isAbsolute()) {
@@ -574,7 +559,7 @@ public class RoiTrainingService {
     private double clamp01(double value) {
         return Math.max(0.0, Math.min(1.0, value));
     }
-
+//
     private String stripExtension(String fileName) {
         int idx = fileName.lastIndexOf('.');
         if (idx <= 0) {
@@ -582,11 +567,11 @@ public class RoiTrainingService {
         }
         return fileName.substring(0, idx);
     }
-
+//
     private String sanitizeFileName(String name) {
         return name.replaceAll("[^a-zA-Z0-9._-]", "_");
     }
-
+//
     private String slugify(String value) {
         return value.trim().toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9]+", "-").replaceAll("(^-|-$)", "");
     }

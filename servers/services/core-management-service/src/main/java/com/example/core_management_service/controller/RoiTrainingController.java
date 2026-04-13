@@ -31,20 +31,12 @@ public class RoiTrainingController {
         return roiTrainingService.getModelArchitectures();
     }
 
-    @GetMapping("/dataset-versions")
-    public ResponseEntity<?> getDatasetVersions() {
-        try {
-            List<DatasetVersionItemResponse> response = roiTrainingService.getRoiDatasetVersions();
-            return ResponseEntity.ok(response);
-        } catch (IllegalArgumentException ex) {
-            return ResponseEntity.badRequest().body(ex.getMessage());
-        }
-    }
+
 
     @PostMapping("/start")
     public ResponseEntity<?> startTraining(@Valid @RequestBody StartRoiTrainingRequest request) {
         try {
-            StartRoiTrainingResponse response = roiTrainingService.startTrainingWithNewDatasetVersion(request);
+            StartRoiTrainingResponse response = roiTrainingService.startTraining(request);
             return ResponseEntity.status(HttpStatus.CREATED).body(response);
         } catch (IllegalArgumentException ex) {
             return ResponseEntity.badRequest().body(ex.getMessage());

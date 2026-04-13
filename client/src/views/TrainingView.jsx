@@ -2,24 +2,26 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Activity, BoxSelect, Eye, PlaySquare, Type } from 'lucide-react'
 import {
   getRoiArchitectures,
+  getRoiModelTypes,
   getRoiDatasetVersions,
   getTrainingProgress,
   startRoiTraining,
 } from '../api/trainingApi'
 import TrainingResultModal from '../components/TrainingResultModal'
 
-const MODEL_TYPES = [
-  { id: 'OCR', icon: Type, title: 'OCR', desc: 'Nhận dạng văn bản' },
-  { id: 'ROI', icon: BoxSelect, title: 'ROI', desc: 'Nhận dạng vùng thông tin' },
-  { id: 'CARD', icon: BoxSelect, title: 'Card Detection', desc: 'Nhận diện thẻ CCCD' },
-]
+const MODEL_TYPE_META = {
+  DETECT_CARD: { icon: BoxSelect, title: 'Card Detection', desc: 'Nhận diện thẻ CCCD' },
+  DETECT_FIELD: { icon: BoxSelect, title: 'ROI', desc: 'Nhận dạng vùng thông tin' },
+  RECOGNIZE_TEXT: { icon: Type, title: 'OCR', desc: 'Nhận dạng văn bản' },
+}
 
 export default function TrainingView() {
   const splitBarRef = useRef(null)
+  const [modelTypes, setModelTypes] = useState([])
   const [datasetVersionMode, setDatasetVersionMode] = useState('existing')
   const [selectedDatasetVersionId, setSelectedDatasetVersionId] = useState('')
   const [draggingHandle, setDraggingHandle] = useState(null)
-  const [modelType, setModelType] = useState('ROI')
+  const [modelType, setModelType] = useState('DETECT_FIELD')
   const [step, setStep] = useState(1)
   const [architectures, setArchitectures] = useState([])
   const [selectedArchitecture, setSelectedArchitecture] = useState('')
@@ -69,6 +71,19 @@ export default function TrainingView() {
   }
 
   useEffect(() => {
+    const loadModelTypes = async () => {
+      try {
+        const data = await getRoiModelTypes()
+        setModelTypes(data)
+        if (data.length > 0) {
+          const hasDetectField = data.some((item) => item.name === 'DETECT_FIELD')
+          setModelType(hasDetectField ? 'DETECT_FIELD' : data[0].name)
+        }
+      } catch (error) {
+        setMessage(error.message)
+      }
+    }
+
     const load = async () => {
       try {
         const data = await getRoiArchitectures()
@@ -80,6 +95,7 @@ export default function TrainingView() {
         setMessage(error.message)
       }
     }
+    loadModelTypes()
     load()
   }, [])
 
@@ -191,30 +207,32 @@ export default function TrainingView() {
             <div className="space-y-4">
               <h3 className="text-lg font-semibold text-white">1. Chọn loại mô hình</h3>
               <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
-                {MODEL_TYPES.map((item) => (
+                {modelTypes.map((item) => {
+                  const meta = MODEL_TYPE_META[item.name] || { icon: BoxSelect, title: item.name, desc: 'Model type từ hệ thống' }
+                  return (
                   <button
                     key={item.id}
                     type="button"
-                    onClick={() => setModelType(item.id)}
+                    onClick={() => setModelType(item.name)}
                     className={`rounded-xl border-2 p-4 text-left ${
-                      modelType === item.id ? 'border-indigo-500 bg-indigo-500/10' : 'border-gray-700 bg-gray-900'
+                      modelType === item.name ? 'border-indigo-500 bg-indigo-500/10' : 'border-gray-700 bg-gray-900'
                     }`}
                   >
-                    <item.icon size={22} className="mb-2 text-indigo-400" />
-                    <p className="font-semibold text-white">{item.title}</p>
-                    <p className="text-sm text-gray-400">{item.desc}</p>
+                    <meta.icon size={22} className="mb-2 text-indigo-400" />
+                    <p className="font-semibold text-white">{meta.title}</p>
+                    <p className="text-sm text-gray-400">{meta.desc}</p>
                   </button>
-                ))}
+                )})}
               </div>
               <button
                 type="button"
                 className="rounded-lg bg-indigo-600 px-4 py-2 text-white disabled:opacity-60"
                 onClick={() => setStep(2)}
-                disabled={modelType !== 'ROI'}
+                disabled={modelType !== 'DETECT_FIELD'}
               >
                 Tiếp tục với ROI
               </button>
-              {modelType !== 'ROI' && (
+              {modelType !== 'DETECT_FIELD' && (
                 <p className="text-sm text-yellow-400">Kịch bản hiện tại chỉ hỗ trợ luồng ROI.</p>
               )}
             </div>
