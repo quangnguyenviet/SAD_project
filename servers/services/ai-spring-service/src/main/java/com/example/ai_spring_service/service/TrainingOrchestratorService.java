@@ -12,7 +12,6 @@ import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
@@ -76,6 +75,10 @@ public class TrainingOrchestratorService {
             command.add(String.valueOf(request.jobId()));
             command.add("--dataset-path");
             command.add(request.datasetStorageUrl() == null ? "" : request.datasetStorageUrl());
+            command.add("--data-yaml");
+            command.add(request.dataYamlPath() == null ? "" : request.dataYamlPath());
+            command.add("--model-architecture");
+            command.add(request.modelArchitecture() == null ? "YOLOv8" : request.modelArchitecture());
             command.add("--epochs");
             command.add(String.valueOf(request.epochs() == null ? 1 : request.epochs()));
             command.add("--batch-size");
