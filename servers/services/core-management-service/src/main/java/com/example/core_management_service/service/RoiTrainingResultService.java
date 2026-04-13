@@ -35,14 +35,14 @@ public class RoiTrainingResultService {
             throw new IllegalArgumentException("Model chưa gắn dataset version");
         }
 
-        Path rootDir = resolveRootDir(model.getDatasetVersion().getStorageUrl());
-        List<ModelResultItemResponse> items = collectImages(rootDir, limit);
+        Path resultRootDir = resolveResultRootDir(model);
+        List<ModelResultItemResponse> items = collectImages(resultRootDir, limit);
 
         return new ModelResultResponse(
                 model.getId(),
                 model.getDatasetVersion().getId(),
                 model.getDatasetVersion().getName(),
-                rootDir.toString().replace('\\', '/'),
+            resultRootDir.toString().replace('\\', '/'),
                 items
         );
     }
@@ -55,9 +55,9 @@ public class RoiTrainingResultService {
             throw new IllegalArgumentException("Model chưa gắn dataset version");
         }
 
-        Path rootDir = resolveRootDir(model.getDatasetVersion().getStorageUrl());
-        Path target = rootDir.resolve(relativePath).normalize();
-        if (!target.startsWith(rootDir)) {
+        Path resultRootDir = resolveResultRootDir(model);
+        Path target = resultRootDir.resolve(relativePath).normalize();
+        if (!target.startsWith(resultRootDir)) {
             throw new IllegalArgumentException("Đường dẫn không hợp lệ");
         }
         if (!Files.exists(target) || Files.isDirectory(target)) {
@@ -87,42 +87,62 @@ public class RoiTrainingResultService {
         return resolved;
     }
 
+    private Path resolveResultRootDir(AiModel model) {
+        Path datasetRoot = resolveRootDir(model.getDatasetVersion().getStorageUrl());
+        Path preferred = datasetRoot.resolve("runs").resolve("job_" + model.getId()).normalize();
+        if (Files.exists(preferred) && Files.isDirectory(preferred)) {
+            return preferred;
+        }
+
+        if (model.getWeightsPath() != null && !model.getWeightsPath().isBlank()) {
+            Path weightsPath = Paths.get(model.getWeightsPath()).normalize();
+            if (Files.exists(weightsPath)) {
+                Path parent = weightsPath.getParent(); // .../weights
+                if (parent != null && parent.getParent() != null && Files.isDirectory(parent.getParent())) {
+                    return parent.getParent().normalize(); // .../runs/job_xxx
+                }
+            }
+        }
+
+        throw new IllegalArgumentException("Không tìm thấy thư mục kết quả runs/job_" + model.getId());
+    }
+
     private List<ModelResultItemResponse> collectImages(Path rootDir, int limit) {
         if (limit <= 0) {
             return List.of();
         }
 
         List<ModelResultItemResponse> result = new ArrayList<>();
-        List<String> splits = List.of("train", "val", "test");
-
-        for (String split : splits) {
-            Path splitDir = rootDir.resolve("images").resolve(split);
-            if (!Files.exists(splitDir)) {
-                continue;
-            }
-            try (var stream = Files.list(splitDir)) {
-                stream.filter(Files::isRegularFile)
-                        .sorted(Comparator.comparing(path -> path.getFileName().toString().toLowerCase(Locale.ROOT)))
-                        .forEach(path -> {
-                            if (result.size() >= limit) {
-                                return;
-                            }
-                            String relativePath = rootDir.relativize(path).toString().replace('\\', '/');
-                            result.add(new ModelResultItemResponse(
-                                    split,
-                                    path.getFileName().toString(),
-                                    relativePath,
-                                    null,
-                                    null
-                            ));
-                        });
-            } catch (IOException ignored) {
-            }
-            if (result.size() >= limit) {
-                break;
-            }
+        try (var stream = Files.walk(rootDir, 4)) {
+            stream.filter(Files::isRegularFile)
+                    .filter(this::isImageFile)
+                    .sorted(Comparator.comparing(path -> rootDir.relativize(path).toString().toLowerCase(Locale.ROOT)))
+                    .limit(limit)
+                    .forEach(path -> {
+                        String relativePath = rootDir.relativize(path).toString().replace('\\', '/');
+                        String split = path.getParent() == null
+                                ? "result"
+                                : rootDir.relativize(path.getParent()).toString().replace('\\', '/');
+                        result.add(new ModelResultItemResponse(
+                                split,
+                                path.getFileName().toString(),
+                                relativePath,
+                                null,
+                                null
+                        ));
+                    });
+        } catch (IOException ignored) {
         }
 
         return result;
+    }
+
+    private boolean isImageFile(Path path) {
+        String name = path.getFileName().toString().toLowerCase(Locale.ROOT);
+        return name.endsWith(".jpg")
+                || name.endsWith(".jpeg")
+                || name.endsWith(".png")
+                || name.endsWith(".bmp")
+                || name.endsWith(".webp");
     }
 }
