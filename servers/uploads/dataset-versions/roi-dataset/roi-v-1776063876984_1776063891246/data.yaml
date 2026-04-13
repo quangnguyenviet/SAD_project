@@ -1,0 +1,6 @@
+path: D:/school/se2_year4/sofware architecture and design/code/servers/uploads/dataset-versions/roi-dataset/roi-v-1776063876984_1776063891246
+train: images/train
+val: images/val
+test: images/test
+nc: 3
+names: ['dob', 'full_name', 'id_number']

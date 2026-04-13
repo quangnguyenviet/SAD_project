@@ -33,7 +33,6 @@ import java.nio.file.Paths;
 import java.nio.file.StandardCopyOption;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
-import java.util.Base64;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -210,10 +209,10 @@ public class RoiTrainingService {
         try {
             InMemoryProgress progress = progressStore.get(jobId);
             progress.status = TrainingJobStatus.TRAINING;
-            progress.log("Bắt đầu huấn luyện ROI model " + request.getModelArchitecture() + " qua FastAPI");
+            progress.log("Bắt đầu huấn luyện ROI model " + request.getModelArchitecture() + " qua ai-spring-service");
             updateModelStatus(jobId, TrainingJobStatus.TRAINING);
 
-            notifyFastApi(jobId, request, version, progress);
+            notifyAiSpringService(jobId, request, version, progress);
 
             boolean finished = false;
             int maxPoll = Math.max(1800, request.getEpochs() * 40);
@@ -223,22 +222,22 @@ public class RoiTrainingService {
                 Thread.sleep(1500);
                 pollCount++;
 
-                FastApiProgressResponse fastProgress = fetchFastApiProgress(jobId);
-                if (fastProgress == null) {
+                AiSpringProgressResponse aiProgress = fetchAiSpringProgress(jobId);
+                if (aiProgress == null) {
                     continue;
                 }
 
-                progress.currentEpoch = fastProgress.currentEpoch();
-                progress.progressPercent = fastProgress.progressPercent();
-                progress.status = mapTrainingStatus(fastProgress.status());
-                progress.replaceLogs(fastProgress.logs());
+                progress.currentEpoch = aiProgress.currentEpoch();
+                progress.progressPercent = aiProgress.progressPercent();
+                progress.status = mapTrainingStatus(aiProgress.status());
+                progress.replaceLogs(aiProgress.logs());
                 updateModelProgress(jobId, progress);
 
                 if (progress.status == TrainingJobStatus.COMPLETED) {
                     updateModelCompleted(
                             jobId,
-                            fastProgress.metrics() == null ? Map.of() : fastProgress.metrics(),
-                            fastProgress.weightsPath()
+                            aiProgress.metrics() == null ? Map.of() : aiProgress.metrics(),
+                            aiProgress.weightsPath()
                     );
                     finished = true;
                 } else if (progress.status == TrainingJobStatus.FAILED) {
@@ -249,7 +248,7 @@ public class RoiTrainingService {
 
             if (!finished) {
                 progress.status = TrainingJobStatus.FAILED;
-                progress.log("Quá thời gian chờ progress từ FastAPI");
+                progress.log("Quá thời gian chờ progress từ ai-spring-service");
                 updateModelStatus(jobId, TrainingJobStatus.FAILED);
             }
         } catch (Exception ex) {
@@ -262,7 +261,7 @@ public class RoiTrainingService {
         }
     }
 
-    private void notifyFastApi(Long jobId, StartRoiTrainingRequest request, DatasetVersion version, InMemoryProgress progress) {
+    private void notifyAiSpringService(Long jobId, StartRoiTrainingRequest request, DatasetVersion version, InMemoryProgress progress) {
         try {
             Map<String, Object> payload = new HashMap<>();
             payload.put("jobId", jobId);
@@ -276,25 +275,23 @@ public class RoiTrainingService {
             payload.put("imageSize", resolveTrainingImageSize(request, version));
 
             String json = objectMapper.writeValueAsString(payload);
-                String payloadB64 = Base64.getEncoder().encodeToString(json.getBytes(StandardCharsets.UTF_8));
             HttpRequest httpRequest = HttpRequest.newBuilder()
                     .uri(URI.create(aiServiceBaseUrl + "/train/roi"))
                     .header("Content-Type", "application/json")
-                    .header("X-Train-Payload-B64", payloadB64)
                     .POST(HttpRequest.BodyPublishers.ofString(json, StandardCharsets.UTF_8))
                     .build();
 
             HttpResponse<String> response = httpClient.send(httpRequest, HttpResponse.BodyHandlers.ofString());
             if (response.statusCode() < 200 || response.statusCode() >= 300) {
-                throw new IllegalStateException("FastAPI trả về status " + response.statusCode() + ": " + response.body());
+                throw new IllegalStateException("ai-spring-service trả về status " + response.statusCode() + ": " + response.body());
             }
-            progress.log("Đã gửi request huấn luyện sang FastAPI");
+            progress.log("Đã gửi request huấn luyện sang ai-spring-service");
         } catch (Exception ex) {
-            throw new RuntimeException("Không gọi được FastAPI: " + ex.getMessage(), ex);
+            throw new RuntimeException("Không gọi được ai-spring-service: " + ex.getMessage(), ex);
         }
     }
 
-    private FastApiProgressResponse fetchFastApiProgress(Long jobId) {
+    private AiSpringProgressResponse fetchAiSpringProgress(Long jobId) {
         try {
             HttpRequest request = HttpRequest.newBuilder()
                     .uri(URI.create(aiServiceBaseUrl + "/train/roi/" + jobId + "/progress"))
@@ -313,7 +310,7 @@ public class RoiTrainingService {
             Map<String, Object> metrics = (Map<String, Object>) payload.getOrDefault("metrics", Map.of());
             String weightsPath = payload.get("weightsPath") == null ? null : String.valueOf(payload.get("weightsPath"));
 
-            return new FastApiProgressResponse(
+                return new AiSpringProgressResponse(
                     status,
                     currentEpoch == null ? 0 : currentEpoch,
                     progressPercent == null ? 0 : progressPercent,
@@ -633,7 +630,7 @@ public class RoiTrainingService {
         }
     }
 
-    private record FastApiProgressResponse(
+    private record AiSpringProgressResponse(
             String status,
             Integer currentEpoch,
             Integer progressPercent,
