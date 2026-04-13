@@ -6,6 +6,7 @@
 
 -- ---------- Enum types ----------
 CREATE TYPE dataset_type AS ENUM ('OBJECT_DETECTION', 'OCR');
+CREATE TYPE label_class_type AS ENUM ('ROI', 'CARD');
 CREATE TYPE model_task_type AS ENUM ('DETECT_CARD', 'DETECT_FIELD', 'RECOGNIZE_TEXT');
 CREATE TYPE training_job_status AS ENUM ('QUEUED', 'TRAINING', 'COMPLETED', 'FAILED');
 
@@ -16,6 +17,23 @@ CREATE TABLE datasets (
     type dataset_type NOT NULL,
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
+
+CREATE TABLE label_classes (
+    id BIGSERIAL PRIMARY KEY,
+    name VARCHAR(255) NOT NULL UNIQUE,
+    type label_class_type NOT NULL
+);
+
+INSERT INTO label_classes (name, type) VALUES
+('cccd_front', 'CARD'),
+('id_number', 'ROI'),
+('full_name', 'ROI'),
+('dob', 'ROI'),
+('gender', 'ROI'),
+('nationality', 'ROI'),
+('hometown', 'ROI'),
+('address', 'ROI'),
+('expiry', 'ROI');
 
 CREATE TABLE images (
     id BIGSERIAL PRIMARY KEY,
@@ -87,6 +105,7 @@ CREATE TABLE training_jobs (
 -- ---------- Indexes ----------
 CREATE INDEX idx_images_dataset_id ON images (dataset_id);
 CREATE INDEX idx_annotations_image_id ON annotations (image_id);
+CREATE INDEX idx_label_classes_type ON label_classes (type);
 CREATE INDEX idx_dataset_versions_dataset_id ON dataset_versions (dataset_id);
 CREATE INDEX idx_training_jobs_model_id ON training_jobs (model_id);
 CREATE INDEX idx_training_jobs_dataset_id ON training_jobs (dataset_id);
