@@ -1,6 +1,6 @@
 package com.example.core_management_service.controller;
 
-import com.example.core_management_service.entity.Image;
+import com.example.core_management_service.dto.response.UploadLabeledImageResponse;
 import com.example.core_management_service.service.DataLabelingService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
@@ -27,7 +27,7 @@ public class DataLabelingController {
             @RequestParam("annotations") String annotations
     ) {
         try {
-            Image response = dataLabelingService.saveLabeledImage(file, datasetName, annotations);
+            UploadLabeledImageResponse response = dataLabelingService.saveLabeledImage(file, datasetName, annotations);
             return ResponseEntity.status(HttpStatus.CREATED).body(response);
         } catch (IllegalArgumentException ex) {
             return ResponseEntity.badRequest().body(ex.getMessage());

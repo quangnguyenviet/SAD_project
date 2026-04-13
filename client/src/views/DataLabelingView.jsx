@@ -172,7 +172,7 @@ export default function DataLabelingView({ onBack }) {
         annotations: mappedAnnotations,
       })
 
-      setMessage(`Đã lưu thành công! imageId=${result.id}, annotations=${mappedAnnotations.length}`)
+      setMessage(`Đã lưu thành công! imageId=${result.imageId}, annotations=${result.annotationCount}`)
       setBoxes([])
     } catch (error) {
       setMessage(error.message || 'Lưu dữ liệu thất bại.')

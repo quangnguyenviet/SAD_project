@@ -1,5 +1,7 @@
 package com.example.core_management_service.service;
 
+import com.example.core_management_service.dto.request.BoundingBoxRequest;
+import com.example.core_management_service.dto.response.UploadLabeledImageResponse;
 import com.example.core_management_service.entity.Annotation;
 import com.example.core_management_service.entity.Dataset;
 import com.example.core_management_service.entity.Image;
@@ -38,7 +40,7 @@ public class DataLabelingService {
     private String uploadDir;
 
     @Transactional
-    public Image saveLabeledImage(
+    public UploadLabeledImageResponse saveLabeledImage(
             MultipartFile file,
             String datasetName,
             String annotationsJson
@@ -51,7 +53,7 @@ public class DataLabelingService {
                 ? "CCCD_Dataset_v2"
                 : datasetName.trim();
 
-        List<Annotation> boxes = parseAnnotations(annotationsJson);
+        List<BoundingBoxRequest> boxes = parseAnnotations(annotationsJson);
         if (boxes.isEmpty()) {
             throw new IllegalArgumentException("Danh sách bounding box không được rỗng");
         }
@@ -91,17 +93,27 @@ public class DataLabelingService {
         image.setHeight(bufferedImage.getHeight());
         Image savedImage = imageRepository.save(image);
 
-        for (Annotation annotation : boxes) {
-            annotation.setId(null);
+        for (BoundingBoxRequest box : boxes) {
+            Annotation annotation = new Annotation();
             annotation.setImage(savedImage);
-            annotation.setTextValue(null);
+            annotation.setLabelClass(box.getLabelClass());
+            annotation.setBboxX(box.getBboxX());
+            annotation.setBboxY(box.getBboxY());
+            annotation.setBboxWidth(box.getBboxWidth());
+            annotation.setBboxHeight(box.getBboxHeight());
+            annotationRepository.save(annotation);
         }
-        annotationRepository.saveAll(boxes);
 
-        return savedImage;
+        return new UploadLabeledImageResponse(
+                savedImage.getId(),
+                dataset.getId(),
+                dataset.getName(),
+                boxes.size(),
+                storagePath
+        );
     }
 
-    private List<Annotation> parseAnnotations(String annotationsJson) {
+    private List<BoundingBoxRequest> parseAnnotations(String annotationsJson) {
         if (annotationsJson == null || annotationsJson.isBlank()) {
             return List.of();
         }
