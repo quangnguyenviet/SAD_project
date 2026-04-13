@@ -34,6 +34,7 @@ import java.nio.file.Paths;
 import java.nio.file.StandardCopyOption;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.Base64;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -68,6 +69,7 @@ public class RoiTrainingService {
     private String datasetVersionsDir;
 
     private final Map<Long, InMemoryProgress> progressStore = new ConcurrentHashMap<>();
+    private final HttpClient httpClient = HttpClient.newHttpClient();
 
     public List<String> getModelArchitectures() {
         return List.of("YOLOv8", "YOLOv7", "YOLOv5", "RT-DETR");
@@ -176,24 +178,47 @@ public class RoiTrainingService {
         try {
             InMemoryProgress progress = progressStore.get(jobId);
             progress.status = TrainingJobStatus.TRAINING;
-            progress.log("Bắt đầu huấn luyện ROI model " + request.getModelArchitecture());
+            progress.log("Bắt đầu huấn luyện ROI model " + request.getModelArchitecture() + " qua FastAPI");
             updateJobStatus(jobId, TrainingJobStatus.TRAINING);
 
             notifyFastApi(jobId, request, version, progress);
 
-            for (int epoch = 1; epoch <= request.getEpochs(); epoch++) {
-                Thread.sleep(700);
-                progress.currentEpoch = epoch;
-                progress.progressPercent = (int) Math.round((epoch * 100.0) / request.getEpochs());
-                progress.log("Epoch " + epoch + "/" + request.getEpochs() + " - loss=" + String.format("%.3f", 2.0 / Math.max(epoch, 1)));
+            boolean finished = false;
+            int maxPoll = Math.max(1800, request.getEpochs() * 40);
+            int pollCount = 0;
+
+            while (!finished && pollCount < maxPoll) {
+                Thread.sleep(1500);
+                pollCount++;
+
+                FastApiProgressResponse fastProgress = fetchFastApiProgress(jobId);
+                if (fastProgress == null) {
+                    continue;
+                }
+
+                progress.currentEpoch = fastProgress.currentEpoch();
+                progress.progressPercent = fastProgress.progressPercent();
+                progress.status = mapTrainingStatus(fastProgress.status());
+                progress.replaceLogs(fastProgress.logs());
+
+                if (progress.status == TrainingJobStatus.COMPLETED) {
+                    updateJobCompleted(
+                            jobId,
+                            fastProgress.metrics() == null ? Map.of() : fastProgress.metrics(),
+                            fastProgress.weightsPath()
+                    );
+                    finished = true;
+                } else if (progress.status == TrainingJobStatus.FAILED) {
+                    updateJobStatus(jobId, TrainingJobStatus.FAILED);
+                    finished = true;
+                }
             }
 
-            progress.status = TrainingJobStatus.COMPLETED;
-            progress.progressPercent = 100;
-            progress.log("Huấn luyện hoàn tất. Đang lưu trọng số...");
-            updateJobCompleted(jobId, Map.of("mAP50", 0.92, "precision", 0.90, "recall", 0.93),
-                    "weights/roi/" + jobId + "/best.pt");
-            progress.log("Đã lưu mô hình thành công");
+            if (!finished) {
+                progress.status = TrainingJobStatus.FAILED;
+                progress.log("Quá thời gian chờ progress từ FastAPI");
+                updateJobStatus(jobId, TrainingJobStatus.FAILED);
+            }
         } catch (Exception ex) {
             InMemoryProgress progress = progressStore.get(jobId);
             if (progress != null) {
@@ -218,16 +243,75 @@ public class RoiTrainingService {
             payload.put("imageSize", request.getImageSize());
 
             String json = objectMapper.writeValueAsString(payload);
+                String payloadB64 = Base64.getEncoder().encodeToString(json.getBytes(StandardCharsets.UTF_8));
             HttpRequest httpRequest = HttpRequest.newBuilder()
                     .uri(URI.create(aiServiceBaseUrl + "/train/roi"))
                     .header("Content-Type", "application/json")
+                    .header("X-Train-Payload-B64", payloadB64)
                     .POST(HttpRequest.BodyPublishers.ofString(json, StandardCharsets.UTF_8))
                     .build();
 
-            HttpClient.newHttpClient().send(httpRequest, HttpResponse.BodyHandlers.ofString());
+            HttpResponse<String> response = httpClient.send(httpRequest, HttpResponse.BodyHandlers.ofString());
+            if (response.statusCode() < 200 || response.statusCode() >= 300) {
+                throw new IllegalStateException("FastAPI trả về status " + response.statusCode() + ": " + response.body());
+            }
             progress.log("Đã gửi request huấn luyện sang FastAPI");
         } catch (Exception ex) {
-            progress.log("Không gọi được FastAPI, chuyển sang mô phỏng local: " + ex.getMessage());
+            throw new RuntimeException("Không gọi được FastAPI: " + ex.getMessage(), ex);
+        }
+    }
+
+    private FastApiProgressResponse fetchFastApiProgress(Long jobId) {
+        try {
+            HttpRequest request = HttpRequest.newBuilder()
+                    .uri(URI.create(aiServiceBaseUrl + "/train/roi/" + jobId + "/progress"))
+                    .GET()
+                    .build();
+            HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
+            if (response.statusCode() < 200 || response.statusCode() >= 300) {
+                return null;
+            }
+
+            Map<String, Object> payload = objectMapper.readValue(response.body(), Map.class);
+            String status = String.valueOf(payload.getOrDefault("status", "QUEUED"));
+            Integer currentEpoch = toInt(payload.get("currentEpoch"));
+            Integer progressPercent = toInt(payload.get("progressPercent"));
+            List<String> logs = (List<String>) payload.getOrDefault("logs", List.of());
+            Map<String, Object> metrics = (Map<String, Object>) payload.getOrDefault("metrics", Map.of());
+            String weightsPath = payload.get("weightsPath") == null ? null : String.valueOf(payload.get("weightsPath"));
+
+            return new FastApiProgressResponse(
+                    status,
+                    currentEpoch == null ? 0 : currentEpoch,
+                    progressPercent == null ? 0 : progressPercent,
+                    logs,
+                    metrics,
+                    weightsPath
+            );
+        } catch (Exception ex) {
+            return null;
+        }
+    }
+
+    private Integer toInt(Object value) {
+        if (value == null) {
+            return null;
+        }
+        if (value instanceof Number number) {
+            return number.intValue();
+        }
+        try {
+            return Integer.parseInt(String.valueOf(value));
+        } catch (Exception ex) {
+            return null;
+        }
+    }
+
+    private TrainingJobStatus mapTrainingStatus(String status) {
+        try {
+            return TrainingJobStatus.valueOf(status.toUpperCase(Locale.ROOT));
+        } catch (Exception ex) {
+            return TrainingJobStatus.TRAINING;
         }
     }
 
@@ -473,5 +557,26 @@ public class RoiTrainingService {
                 logs.remove(0);
             }
         }
+
+        private void replaceLogs(List<String> newLogs) {
+            if (newLogs == null || newLogs.isEmpty()) {
+                return;
+            }
+            this.logs.clear();
+            if (newLogs.size() > 300) {
+                this.logs.addAll(newLogs.subList(newLogs.size() - 300, newLogs.size()));
+                return;
+            }
+            this.logs.addAll(newLogs);
+        }
     }
+
+    private record FastApiProgressResponse(
+            String status,
+            Integer currentEpoch,
+            Integer progressPercent,
+            List<String> logs,
+            Map<String, Object> metrics,
+            String weightsPath
+    ) {}
 }

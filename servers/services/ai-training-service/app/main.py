@@ -1,14 +1,16 @@
 from __future__ import annotations
 
 import asyncio
+import base64
+import json
 import os
 import threading
 from datetime import datetime
 from pathlib import Path
 from typing import Dict, List, Optional
 
-from fastapi import FastAPI, HTTPException
-from pydantic import BaseModel, Field
+from fastapi import FastAPI, HTTPException, Request
+from pydantic import BaseModel, Field, ValidationError
 
 try:
     from ultralytics import YOLO
@@ -51,7 +53,49 @@ def health() -> dict:
 
 
 @app.post("/train/roi")
-def train_roi(request: TrainRoiRequest) -> dict:
+async def train_roi(
+    http_request: Request,
+) -> dict:
+    request_data: Dict = {}
+
+    raw_body = await http_request.body()
+    if raw_body:
+        try:
+            request_data = json.loads(raw_body.decode("utf-8"))
+        except Exception:
+            request_data = {}
+
+    if not request_data:
+        request_data = dict(http_request.query_params)
+
+    if not request_data and http_request.headers.get("content-type", "").startswith("application/x-www-form-urlencoded"):
+        form = await http_request.form()
+        request_data = dict(form)
+
+    if not request_data:
+        b64_payload = http_request.headers.get("x-train-payload-b64")
+        if b64_payload:
+            try:
+                decoded = base64.b64decode(b64_payload).decode("utf-8")
+                request_data = json.loads(decoded)
+            except Exception:
+                request_data = {}
+
+    if not request_data:
+        raise HTTPException(
+            status_code=400,
+            detail={
+                "message": "Body is required for /train/roi",
+                "content_type": http_request.headers.get("content-type"),
+                "content_length": http_request.headers.get("content-length"),
+            },
+        )
+
+    try:
+        request = TrainRoiRequest.model_validate(request_data)
+    except ValidationError as ex:
+        raise HTTPException(status_code=422, detail=ex.errors())
+
     data_yaml = Path(request.dataYamlPath).expanduser().resolve()
     if not data_yaml.exists():
         raise HTTPException(status_code=400, detail=f"data.yaml không tồn tại: {data_yaml}")
@@ -113,6 +157,7 @@ def _run_training(req: TrainRoiRequest) -> None:
             _log(req.jobId, "Chuẩn bị chạy Ultralytics YOLO")
             try:
                 model = YOLO(model_name)
+                _attach_ultralytics_callbacks(model, req)
                 result = model.train(
                     data=str(Path(req.dataYamlPath).resolve()),
                     epochs=req.epochs,
@@ -121,7 +166,7 @@ def _run_training(req: TrainRoiRequest) -> None:
                     project=str(save_dir),
                     name="run",
                     exist_ok=True,
-                    verbose=False,
+                    verbose=True,
                 )
                 best_path = Path(result.save_dir) / "weights" / "best.pt"
                 metrics = {
@@ -178,3 +223,42 @@ def _resolve_model_name(model_architecture: str) -> str:
     if "rtdetr" in arch:
         return "rtdetr-l.pt"
     return "yolov8n.pt"
+
+
+def _attach_ultralytics_callbacks(model: YOLO, req: TrainRoiRequest) -> None:
+    def on_train_start(trainer):
+        _log(req.jobId, "Ultralytics: training started")
+
+    def on_train_epoch_end(trainer):
+        epoch = int(getattr(trainer, "epoch", 0)) + 1
+        total = int(getattr(trainer, "epochs", req.epochs))
+        percent = int(round((epoch * 100) / max(total, 1)))
+
+        box_loss = cls_loss = dfl_loss = None
+        try:
+            tloss = getattr(trainer, "tloss", None)
+            if tloss is not None and len(tloss) >= 3:
+                box_loss = float(tloss[0])
+                cls_loss = float(tloss[1])
+                dfl_loss = float(tloss[2])
+        except Exception:
+            pass
+
+        _set_state(
+            req.jobId,
+            currentEpoch=epoch,
+            totalEpoch=total,
+            progressPercent=percent,
+            status="TRAINING",
+        )
+
+        if box_loss is not None and cls_loss is not None and dfl_loss is not None:
+            _log(
+                req.jobId,
+                f"Epoch {epoch}/{total} - box_loss={box_loss:.4f}, cls_loss={cls_loss:.4f}, dfl_loss={dfl_loss:.4f}",
+            )
+        else:
+            _log(req.jobId, f"Epoch {epoch}/{total} completed")
+
+    model.add_callback("on_train_start", on_train_start)
+    model.add_callback("on_train_epoch_end", on_train_epoch_end)

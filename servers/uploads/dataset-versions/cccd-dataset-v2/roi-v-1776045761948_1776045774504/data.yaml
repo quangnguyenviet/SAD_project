@@ -1,0 +1,6 @@
+path: D:/school/se2_year4/sofware architecture and design/code/servers/uploads/dataset-versions/cccd-dataset-v2/roi-v-1776045761948_1776045774504
+train: images/train
+val: images/val
+test: images/test
+nc: 8
+names: ['address', 'dob', 'expiry', 'full_name', 'gender', 'hometown', 'id_number', 'nationality']
