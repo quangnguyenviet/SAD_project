@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Activity, BoxSelect, Eye, PlaySquare, Type } from 'lucide-react'
+import { BoxSelect, PlaySquare, Type } from 'lucide-react'
+import { useNavigate, useParams } from 'react-router-dom'
 import {
   getRoiArchitectures,
   getRoiModelTypes,
@@ -7,6 +8,7 @@ import {
   getTrainingProgress,
   startRoiTraining,
 } from '../api/trainingApi'
+import TrainingLogPanel from '../components/TrainingLogPanel'
 import TrainingResultModal from '../components/TrainingResultModal'
 
 const MODEL_TYPE_META = {
@@ -16,6 +18,8 @@ const MODEL_TYPE_META = {
 }
 
 export default function TrainingView() {
+  const navigate = useNavigate()
+  const { jobId: routeJobId } = useParams()
   const splitBarRef = useRef(null)
   const [modelTypes, setModelTypes] = useState([])
   const [datasetVersionMode, setDatasetVersionMode] = useState('existing')
@@ -38,6 +42,9 @@ export default function TrainingView() {
   const [progress, setProgress] = useState(null)
   const [isLoading, setIsLoading] = useState(false)
   const [showResultModal, setShowResultModal] = useState(false)
+  const activeJobId = routeJobId ? Number(routeJobId) : jobId
+  const isLogRoute = Boolean(routeJobId)
+  const showTrainingLog = isLogRoute || step === 5
 
   const ratioSum = useMemo(
     () => Number(trainRatio) + Number(validationRatio) + Number(testRatio),
@@ -119,13 +126,13 @@ export default function TrainingView() {
   }, [])
 
   useEffect(() => {
-    if (!jobId || step !== 5) {
+    if (!activeJobId || (!showTrainingLog && !isLogRoute)) {
       return
     }
 
     const interval = setInterval(async () => {
       try {
-        const state = await getTrainingProgress(jobId)
+        const state = await getTrainingProgress(activeJobId)
         setProgress(state)
         if (state.status === 'COMPLETED' || state.status === 'FAILED') {
           clearInterval(interval)
@@ -136,7 +143,7 @@ export default function TrainingView() {
     }, 1000)
 
     return () => clearInterval(interval)
-  }, [jobId, step])
+  }, [activeJobId, isLogRoute, showTrainingLog])
 
   useEffect(() => {
     if (!draggingHandle) return
@@ -187,6 +194,7 @@ export default function TrainingView() {
       const response = await startRoiTraining(payload)
       setJobId(response.jobId)
       setStep(5)
+      navigate(`/training/log/${response.jobId}`)
       setMessage('Đã bắt đầu training job.')
     } catch (error) {
       setMessage(error.message)
@@ -199,7 +207,7 @@ export default function TrainingView() {
     <div className="mx-auto max-w-5xl space-y-6">
       <h2 className="text-2xl font-bold text-white">Huấn luyện Mô hình</h2>
 
-      {step !== 5 && (
+      {!showTrainingLog && (
         <div className="rounded-xl border border-gray-700 bg-gray-800 p-6">
           <p className="mb-4 text-sm text-gray-400">Bước {step}/4</p>
 
@@ -449,45 +457,20 @@ export default function TrainingView() {
         </div>
       )}
 
-      {step === 5 && (
-        <div className="rounded-xl border border-gray-700 bg-gray-800 p-6">
-          <h3 className="mb-3 text-lg font-semibold text-white">Theo dõi tiến trình huấn luyện</h3>
-          <div className="mb-2 flex items-center justify-between text-sm">
-            <span className="text-indigo-400">Job #{jobId} - {progress?.status || 'QUEUED'}</span>
-            <span className="text-white">{progress?.progressPercent ?? 0}%</span>
-          </div>
-          <div className="mb-4 h-2.5 w-full overflow-hidden rounded-full bg-gray-700">
-            <div className="h-2.5 rounded-full bg-indigo-500 transition-all" style={{ width: `${progress?.progressPercent ?? 0}%` }} />
-          </div>
-          <p className="mb-2 text-sm text-gray-400">
-            Epoch: {progress?.currentEpoch ?? 0}/{progress?.totalEpoch ?? 0}
-          </p>
-
-          <div className="h-64 overflow-y-auto rounded bg-black p-3 font-mono text-xs text-gray-300">
-            {(progress?.logs || []).map((line, idx) => (
-              <p key={idx}>{line}</p>
-            ))}
-            {!progress && (
-              <p className="flex items-center gap-2 text-gray-500"><Activity size={14} className="animate-spin" /> Đang tải tiến trình...</p>
-            )}
-          </div>
-
-          {progress?.status === 'COMPLETED' && (
-            <button
-              type="button"
-              onClick={() => setShowResultModal(true)}
-              className="mt-4 flex items-center gap-2 rounded-lg bg-indigo-600 px-4 py-2 text-white hover:bg-indigo-700"
-            >
-              <Eye size={16} /> Xem kết quả chi tiết
-            </button>
-          )}
-        </div>
+      {showTrainingLog && (
+        <TrainingLogPanel
+          jobId={activeJobId}
+          progress={progress}
+          isLogRoute={isLogRoute}
+          onBack={() => navigate('/training')}
+          onShowResult={() => setShowResultModal(true)}
+        />
       )}
 
       {message && <p className="text-sm text-indigo-300">{message}</p>}
 
-      {showResultModal && jobId && (
-        <TrainingResultModal modelId={jobId} onClose={() => setShowResultModal(false)} />
+      {showResultModal && activeJobId && (
+        <TrainingResultModal modelId={activeJobId} onClose={() => setShowResultModal(false)} />
       )}
     </div>
   )
