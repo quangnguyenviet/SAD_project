@@ -18,7 +18,7 @@ public class ModelController {
 	private final ModelService modelService;
 
 	@GetMapping("/types")
-	public List<ModelTypeItemResponse> getModelTypes() {
+	public List<?> getModelTypes() {
 		return modelService.getModelTypes();
 	}
 }

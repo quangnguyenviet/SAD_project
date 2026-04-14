@@ -14,7 +14,7 @@ public class ModelArchitectureService {
 
     private final ModelArchitectureRepository modelArchitectureRepository;
 
-    public List<ModelArchitectureItemResponse> getModelArchitectures(String taskType) {
+    public List<ModelArchitecture> getModelArchitectures(String taskType) {
         List<ModelArchitecture> architectures;
         if (taskType == null || taskType.isBlank()) {
             architectures = modelArchitectureRepository.findAll();
@@ -24,7 +24,6 @@ public class ModelArchitectureService {
 
         return architectures.stream()
                 .sorted(Comparator.comparing(ModelArchitecture::getName, String.CASE_INSENSITIVE_ORDER))
-                .map(a -> new ModelArchitectureItemResponse(a.getId(), a.getName(), a.getTaskType()))
                 .toList();
     }
 }

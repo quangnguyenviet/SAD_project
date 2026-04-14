@@ -1,6 +1,7 @@
 package com.example.core_management_service.controller;
 
 import com.example.core_management_service.dto.request.StartRoiTrainingRequest;
+import com.example.core_management_service.dto.request.TrainingCallbackRequest;
 import com.example.core_management_service.dto.response.DatasetVersionItemResponse;
 import com.example.core_management_service.dto.response.StartRoiTrainingResponse;
 import com.example.core_management_service.dto.response.TrainingProgressResponse;
@@ -15,6 +16,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
@@ -40,6 +42,20 @@ public class RoiTrainingController {
         try {
             TrainingProgressResponse response = roiTrainingService.getTrainingProgress(jobId);
             return ResponseEntity.ok(response);
+        } catch (IllegalArgumentException ex) {
+            return ResponseEntity.badRequest().body(ex.getMessage());
+        }
+    }
+
+    @PostMapping("/jobs/{jobId}/callback")
+    public ResponseEntity<?> trainingCallback(
+            @PathVariable Long jobId,
+            @RequestHeader(value = "X-Callback-Secret", required = false) String secret,
+            @RequestBody TrainingCallbackRequest request
+    ) {
+        try {
+            roiTrainingService.handleTrainingCallback(jobId, secret, request);
+            return ResponseEntity.ok().build();
         } catch (IllegalArgumentException ex) {
             return ResponseEntity.badRequest().body(ex.getMessage());
         }

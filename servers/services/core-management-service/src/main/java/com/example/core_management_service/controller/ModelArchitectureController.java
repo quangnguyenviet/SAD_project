@@ -19,7 +19,7 @@ public class ModelArchitectureController {
     private final ModelArchitectureService modelArchitectureService;
 
     @GetMapping
-    public List<ModelArchitectureItemResponse> getModelArchitectures(
+    public List<?> getModelArchitectures(
             @RequestParam(value = "taskType", required = false) String taskType
     ) {
         return modelArchitectureService.getModelArchitectures(taskType);

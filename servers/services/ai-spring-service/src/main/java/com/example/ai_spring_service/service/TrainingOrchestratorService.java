@@ -2,8 +2,13 @@ package com.example.ai_spring_service.service;
 
 import com.example.ai_spring_service.dto.TrainRoiRequest;
 import com.example.ai_spring_service.dto.TrainingProgressResponse;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import java.io.BufferedReader;
 import java.io.InputStreamReader;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -33,6 +38,15 @@ public class TrainingOrchestratorService {
 
     @Value("${app.training.work-dir:}")
     private String workDir;
+
+    @Value("${app.core-callback.base-url:http://localhost:8082}")
+    private String coreCallbackBaseUrl;
+
+    @Value("${app.core-callback.secret:dev-callback-secret}")
+    private String coreCallbackSecret;
+
+    private final HttpClient httpClient = HttpClient.newHttpClient();
+    private final ObjectMapper objectMapper = new ObjectMapper();
 
     private static final Pattern EPOCH_PATTERN = Pattern.compile("EPOCH\\s+(\\d+)\\/(\\d+)", Pattern.CASE_INSENSITIVE);
 
@@ -111,11 +125,39 @@ public class TrainingOrchestratorService {
                 state.log("Huấn luyện hoàn tất");
             } else {
                 state.status = "FAILED";
+                state.errorMessage = "Python process kết thúc với mã lỗi: " + exitCode;
                 state.log("Python process kết thúc với mã lỗi: " + exitCode);
             }
         } catch (Exception ex) {
             state.status = "FAILED";
+            state.errorMessage = ex.getMessage();
             state.log("Lỗi chạy training: " + ex.getMessage());
+        } finally {
+            notifyCoreCallback(request.jobId(), state);
+        }
+    }
+
+    private void notifyCoreCallback(Long jobId, JobState state) {
+        try {
+            Map<String, Object> payload = new LinkedHashMap<>();
+            payload.put("status", state.status);
+            payload.put("currentEpoch", state.currentEpoch);
+            payload.put("progressPercent", state.progressPercent);
+            payload.put("logs", state.logs);
+            payload.put("metrics", state.metrics);
+            payload.put("weightsPath", state.weightsPath);
+            payload.put("errorMessage", state.errorMessage);
+
+            String json = objectMapper.writeValueAsString(payload);
+            HttpRequest request = HttpRequest.newBuilder()
+                    .uri(URI.create(coreCallbackBaseUrl + "/api/training/roi/jobs/" + jobId + "/callback"))
+                    .header("Content-Type", "application/json")
+                    .header("X-Callback-Secret", coreCallbackSecret)
+                    .POST(HttpRequest.BodyPublishers.ofString(json, StandardCharsets.UTF_8))
+                    .build();
+            httpClient.send(request, HttpResponse.BodyHandlers.ofString());
+        } catch (Exception ex) {
+            state.log("Gửi callback về core thất bại: " + ex.getMessage());
         }
     }
 
@@ -177,6 +219,7 @@ public class TrainingOrchestratorService {
         private Integer progressPercent;
         private String status;
         private String weightsPath;
+        private String errorMessage;
         private final List<String> logs;
         private final Map<String, Object> metrics;
 
@@ -187,6 +230,7 @@ public class TrainingOrchestratorService {
             this.progressPercent = 0;
             this.status = "QUEUED";
             this.weightsPath = null;
+            this.errorMessage = null;
             this.logs = new ArrayList<>();
             this.metrics = new LinkedHashMap<>();
             log("Job được tạo");

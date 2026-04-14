@@ -1,7 +1,7 @@
 package com.example.core_management_service.service;
 
 import com.example.core_management_service.dto.request.StartRoiTrainingRequest;
-import com.example.core_management_service.dto.response.DatasetVersionItemResponse;
+import com.example.core_management_service.dto.request.TrainingCallbackRequest;
 import com.example.core_management_service.dto.response.StartRoiTrainingResponse;
 import com.example.core_management_service.dto.response.TrainingProgressResponse;
 import com.example.core_management_service.entity.AiModel;
@@ -41,8 +41,6 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
-import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.Collectors;
 import javax.imageio.ImageIO;
 import lombok.RequiredArgsConstructor;
@@ -64,10 +62,12 @@ public class RoiTrainingService {
     @Value("${app.ai-service.base-url:http://localhost:8000}")
     private String aiServiceBaseUrl;
 
+    @Value("${app.ai-service.callback-secret:dev-callback-secret}")
+    private String callbackSecret;
+
     @Value("${app.storage.dataset-versions-dir:uploads/dataset-versions}")
     private String datasetVersionsDir;
 
-    private final Map<Long, InMemoryProgress> progressStore = new ConcurrentHashMap<>();
     private final HttpClient httpClient = HttpClient.newHttpClient();
 
     @Transactional
@@ -141,105 +141,45 @@ public class RoiTrainingService {
             hyperparameters.put("imageCount", preparedDataset.imageCount());
         }
         model.setHyperparameters(hyperparameters);
-            model.setProgressPercent(0);
-            model.setCurrentEpoch(0);
-            model.setTotalEpoch(request.getEpochs());
-            model.setLogs("Job đã được tạo và đang chờ xử lý...");
-            model.setIsActive(false);
-            AiModel savedModel = aiModelRepository.save(model);
+        model.setLogs("Job đã được tạo và đang chờ xử lý...");
+        model.setIsActive(false);
+        AiModel savedModel = aiModelRepository.save(model);
 
-            InMemoryProgress progress = new InMemoryProgress(savedModel.getId(), request.getEpochs());
-            progressStore.put(savedModel.getId(), progress);
+        notifyAiSpringService(savedModel.getId(), request, savedVersion);
+        updateModelStatus(savedModel.getId(), TrainingJobStatus.TRAINING);
 
-            CompletableFuture.runAsync(() -> executeTraining(savedModel.getId(), request, savedVersion));
-
-            return new StartRoiTrainingResponse(savedModel.getId(), savedVersion.getId(), TrainingJobStatus.QUEUED);
+        return new StartRoiTrainingResponse(savedModel.getId(), savedVersion.getId(), TrainingJobStatus.TRAINING);
     }
 
     public TrainingProgressResponse getTrainingProgress(Long jobId) {
-        InMemoryProgress progress = progressStore.get(jobId);
-        if (progress == null) {
-            AiModel model = aiModelRepository.findById(jobId)
-                .orElseThrow(() -> new IllegalArgumentException("Không tìm thấy model/training record: " + jobId));
+        AiSpringProgressResponse aiProgress = fetchAiSpringProgress(jobId);
+        if (aiProgress != null) {
+            Integer totalEpoch = extractTotalEpochFromModel(jobId);
             return new TrainingProgressResponse(
-                jobId,
-                model.getStatus(),
-                model.getCurrentEpoch() == null ? 0 : model.getCurrentEpoch(),
-                model.getTotalEpoch() == null ? 0 : model.getTotalEpoch(),
-                model.getProgressPercent() == null ? 0 : model.getProgressPercent(),
-                model.getLogs() == null || model.getLogs().isBlank()
-                    ? List.of("Không có tiến trình realtime.")
-                    : List.of(model.getLogs().split(System.lineSeparator()))
+                    jobId,
+                    mapTrainingStatus(aiProgress.status()),
+                    aiProgress.currentEpoch() == null ? 0 : aiProgress.currentEpoch(),
+                    totalEpoch,
+                    aiProgress.progressPercent() == null ? 0 : aiProgress.progressPercent(),
+                    aiProgress.logs() == null ? List.of() : aiProgress.logs()
             );
         }
 
+        AiModel model = aiModelRepository.findById(jobId)
+                .orElseThrow(() -> new IllegalArgumentException("Không tìm thấy model/training record: " + jobId));
         return new TrainingProgressResponse(
-                progress.jobId,
-                progress.status,
-                progress.currentEpoch,
-                progress.totalEpoch,
-                progress.progressPercent,
-                List.copyOf(progress.logs)
+                jobId,
+                model.getStatus(),
+                0,
+                extractTotalEpoch(model),
+                0,
+                model.getLogs() == null || model.getLogs().isBlank()
+                        ? List.of("Không có tiến trình realtime.")
+                        : List.of(model.getLogs().split(System.lineSeparator()))
         );
     }
 
-    private void executeTraining(Long jobId, StartRoiTrainingRequest request, DatasetVersion version) {
-        try {
-            InMemoryProgress progress = progressStore.get(jobId);
-            progress.status = TrainingJobStatus.TRAINING;
-            progress.log("Bắt đầu huấn luyện ROI model " + request.getModelArchitecture() + " qua ai-spring-service");
-            updateModelStatus(jobId, TrainingJobStatus.TRAINING);
-
-            notifyAiSpringService(jobId, request, version, progress);
-
-            boolean finished = false;
-            int maxPoll = Math.max(1800, request.getEpochs() * 40);
-            int pollCount = 0;
-
-            while (!finished && pollCount < maxPoll) {
-                Thread.sleep(1500);
-                pollCount++;
-
-                AiSpringProgressResponse aiProgress = fetchAiSpringProgress(jobId);
-                if (aiProgress == null) {
-                    continue;
-                }
-
-                progress.currentEpoch = aiProgress.currentEpoch();
-                progress.progressPercent = aiProgress.progressPercent();
-                progress.status = mapTrainingStatus(aiProgress.status());
-                progress.replaceLogs(aiProgress.logs());
-                updateModelProgress(jobId, progress);
-
-                if (progress.status == TrainingJobStatus.COMPLETED) {
-                    updateModelCompleted(
-                            jobId,
-                            aiProgress.metrics() == null ? Map.of() : aiProgress.metrics(),
-                            aiProgress.weightsPath()
-                    );
-                    finished = true;
-                } else if (progress.status == TrainingJobStatus.FAILED) {
-                    updateModelStatus(jobId, TrainingJobStatus.FAILED);
-                    finished = true;
-                }
-            }
-
-            if (!finished) {
-                progress.status = TrainingJobStatus.FAILED;
-                progress.log("Quá thời gian chờ progress từ ai-spring-service");
-                updateModelStatus(jobId, TrainingJobStatus.FAILED);
-            }
-        } catch (Exception ex) {
-            InMemoryProgress progress = progressStore.get(jobId);
-            if (progress != null) {
-                progress.status = TrainingJobStatus.FAILED;
-                progress.log("Training failed: " + ex.getMessage());
-            }
-            updateModelStatus(jobId, TrainingJobStatus.FAILED);
-        }
-    }
-
-    private void notifyAiSpringService(Long jobId, StartRoiTrainingRequest request, DatasetVersion version, InMemoryProgress progress) {
+    private void notifyAiSpringService(Long jobId, StartRoiTrainingRequest request, DatasetVersion version) {
         try {
             Map<String, Object> payload = new HashMap<>();
             payload.put("jobId", jobId);
@@ -263,10 +203,49 @@ public class RoiTrainingService {
             if (response.statusCode() < 200 || response.statusCode() >= 300) {
                 throw new IllegalStateException("ai-spring-service trả về status " + response.statusCode() + ": " + response.body());
             }
-            progress.log("Đã gửi request huấn luyện sang ai-spring-service");
+
+            aiModelRepository.findById(jobId).ifPresent(model -> {
+                model.setLogs(appendLog(model.getLogs(), "Đã gửi request huấn luyện sang ai-spring-service"));
+                aiModelRepository.save(model);
+            });
         } catch (Exception ex) {
             throw new RuntimeException("Không gọi được ai-spring-service: " + ex.getMessage(), ex);
         }
+    }
+
+    @Transactional
+    public void handleTrainingCallback(Long jobId, String secret, TrainingCallbackRequest callback) {
+        if (callbackSecret != null && !callbackSecret.isBlank() && !Objects.equals(callbackSecret, secret)) {
+            throw new IllegalArgumentException("Callback secret không hợp lệ");
+        }
+
+        AiModel model = aiModelRepository.findById(jobId)
+                .orElseThrow(() -> new IllegalArgumentException("Không tìm thấy model/training record: " + jobId));
+
+        TrainingJobStatus status = mapTrainingStatus(callback.status());
+        model.setStatus(status);
+        if (callback.metrics() != null && !callback.metrics().isEmpty()) {
+            model.setMetrics(callback.metrics());
+        }
+        if (callback.weightsPath() != null && !callback.weightsPath().isBlank()) {
+            model.setWeightsPath(callback.weightsPath());
+        }
+
+        if (callback.logs() != null && !callback.logs().isEmpty()) {
+            model.setLogs(String.join(System.lineSeparator(), callback.logs()));
+        }
+        if (callback.errorMessage() != null && !callback.errorMessage().isBlank()) {
+            model.setErrorMessage(callback.errorMessage());
+        }
+
+        if (status == TrainingJobStatus.TRAINING && model.getStartedAt() == null) {
+            model.setStartedAt(LocalDateTime.now());
+        }
+        if (status == TrainingJobStatus.COMPLETED || status == TrainingJobStatus.FAILED) {
+            model.setFinishedAt(LocalDateTime.now());
+        }
+
+        aiModelRepository.save(model);
     }
 
     private AiSpringProgressResponse fetchAiSpringProgress(Long jobId) {
@@ -359,16 +338,27 @@ public class RoiTrainingService {
         });
     }
 
-    @Transactional
-    protected void updateModelProgress(Long modelId, InMemoryProgress progress) {
-        aiModelRepository.findById(modelId).ifPresent(model -> {
-            model.setStatus(progress.status);
-            model.setCurrentEpoch(progress.currentEpoch);
-            model.setTotalEpoch(progress.totalEpoch);
-            model.setProgressPercent(progress.progressPercent);
-            model.setLogs(String.join(System.lineSeparator(), progress.logs));
-            aiModelRepository.save(model);
-        });
+    private Integer extractTotalEpochFromModel(Long modelId) {
+        return aiModelRepository.findById(modelId)
+                .map(this::extractTotalEpoch)
+                .orElse(0);
+    }
+
+    private Integer extractTotalEpoch(AiModel model) {
+        if (model.getHyperparameters() == null) {
+            return 0;
+        }
+        Object value = model.getHyperparameters().get("epochs");
+        Integer parsed = toInt(value);
+        return parsed == null ? 0 : parsed;
+    }
+
+    private String appendLog(String existingLogs, String line) {
+        String nextLine = LocalDateTime.now() + " - " + line;
+        if (existingLogs == null || existingLogs.isBlank()) {
+            return nextLine;
+        }
+        return existingLogs + System.lineSeparator() + nextLine;
     }
 //
     private void validateRatios(Double train, Double val, Double test) {
@@ -571,43 +561,6 @@ public class RoiTrainingService {
     }
 
     private record PreparedDatasetVersion(String storageUrl, List<String> classNames, Integer imageCount) {}
-
-    private static class InMemoryProgress {
-        private final Long jobId;
-        private final Integer totalEpoch;
-        private Integer currentEpoch;
-        private Integer progressPercent;
-        private TrainingJobStatus status;
-        private final List<String> logs;
-
-        private InMemoryProgress(Long jobId, Integer totalEpoch) {
-            this.jobId = jobId;
-            this.totalEpoch = totalEpoch;
-            this.currentEpoch = 0;
-            this.progressPercent = 0;
-            this.status = TrainingJobStatus.QUEUED;
-            this.logs = new ArrayList<>(List.of("Job đã được tạo và đang chờ xử lý..."));
-        }
-
-        private void log(String message) {
-            logs.add(LocalDateTime.now() + " - " + message);
-            if (logs.size() > 200) {
-                logs.remove(0);
-            }
-        }
-
-        private void replaceLogs(List<String> newLogs) {
-            if (newLogs == null || newLogs.isEmpty()) {
-                return;
-            }
-            this.logs.clear();
-            if (newLogs.size() > 300) {
-                this.logs.addAll(newLogs.subList(newLogs.size() - 300, newLogs.size()));
-                return;
-            }
-            this.logs.addAll(newLogs);
-        }
-    }
 
     private record AiSpringProgressResponse(
             String status,

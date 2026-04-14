@@ -63,15 +63,6 @@ public class AiModel {
     @Column(name = "weights_path")
     private String weightsPath;
 
-    @Column(name = "progress_percent")
-    private Integer progressPercent;
-
-    @Column(name = "current_epoch")
-    private Integer currentEpoch;
-
-    @Column(name = "total_epoch")
-    private Integer totalEpoch;
-
     @Column(name = "logs", columnDefinition = "TEXT")
     private String logs;
 
