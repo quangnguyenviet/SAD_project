@@ -1,8 +1,8 @@
 package com.example.ai_spring_service.controller;
 
-import com.example.ai_spring_service.client.CoreDatasetClient;
+import com.example.ai_spring_service.client.DataClient;
 import com.example.ai_spring_service.dto.CoreCreateDatasetVersionRequest;
-import com.example.ai_spring_service.dto.CoreDatasetVersionDetailResponse;
+import com.example.ai_spring_service.dto.DatasetVersionResponse;
 import com.example.ai_spring_service.dto.StartRoiTrainingClientRequest;
 import com.example.ai_spring_service.dto.StartRoiTrainingResponse;
 import com.example.ai_spring_service.dto.TrainRoiRequest;
@@ -10,7 +10,7 @@ import com.example.ai_spring_service.dto.TrainingProgressResponse;
 import com.example.ai_spring_service.entity.AiModel;
 import com.example.ai_spring_service.enums.TrainingJobStatus;
 import com.example.ai_spring_service.service.AiModelService;
-import com.example.ai_spring_service.service.TrainingOrchestratorService;
+import com.example.ai_spring_service.service.TrainingService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -25,8 +25,8 @@ import org.springframework.web.bind.annotation.RestController;
 @RequiredArgsConstructor
 public class TrainingController {
 
-    private final TrainingOrchestratorService trainingOrchestratorService;
-    private final CoreDatasetClient coreDatasetClient;
+    private final TrainingService trainingService;
+    private final DataClient dataClient;
     private final AiModelService aiModelService;
 
 //    @PostMapping
@@ -45,15 +45,15 @@ public class TrainingController {
     @PostMapping("/start")
     public ResponseEntity<?> startTraining(@RequestBody StartRoiTrainingClientRequest request) {
         try {
-            CoreDatasetVersionDetailResponse datasetVersion;
+            DatasetVersionResponse datasetVersion;
             if (Boolean.TRUE.equals(request.getUseExistingVersion())) {
                 if (request.getDatasetVersionId() == null) {
                     throw new IllegalArgumentException("Vui lòng chọn dataset version có sẵn");
                 }
-                datasetVersion = coreDatasetClient.getDatasetVersionById(request.getDatasetVersionId());
+                datasetVersion = dataClient.getDatasetVersionById(request.getDatasetVersionId());
             } else {
                 // create new dataset version
-                datasetVersion = coreDatasetClient.createDatasetVersion(new CoreCreateDatasetVersionRequest(
+                datasetVersion = dataClient.createDatasetVersion(new CoreCreateDatasetVersionRequest(
                         request.getDatasetVersionName(),
                         request.getTrainRatio(),
                         request.getValidationRatio(),
@@ -86,11 +86,10 @@ public class TrainingController {
                     trainingImageSize
             );
 
-            trainingOrchestratorService.startTraining(trainRequest);
+            trainingService.startTraining(trainRequest);
 
             return ResponseEntity.ok(new StartRoiTrainingResponse(
                     model.getId(),
-                    datasetVersion.id(),
                     TrainingJobStatus.TRAINING
             ));
         } catch (IllegalArgumentException ex) {
@@ -101,7 +100,7 @@ public class TrainingController {
     @GetMapping("/{jobId}/progress")
     public ResponseEntity<?> getProgress(@PathVariable Long jobId) {
         try {
-            TrainingProgressResponse response = trainingOrchestratorService.getProgress(jobId);
+            TrainingProgressResponse response = trainingService.getProgress(jobId);
             return ResponseEntity.ok(response);
         } catch (IllegalArgumentException ex) {
             return ResponseEntity.badRequest().body(ex.getMessage());

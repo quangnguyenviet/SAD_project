@@ -1,7 +1,6 @@
 package com.example.ai_spring_service.service;
 
 import com.example.ai_spring_service.dto.ModelResultItemResponse;
-import com.example.ai_spring_service.dto.ModelResultResponse;
 import com.example.ai_spring_service.entity.AiModel;
 import com.example.ai_spring_service.repository.AiModelRepository;
 import jakarta.transaction.Transactional;
@@ -28,20 +27,12 @@ public class RoiTrainingResultService {
     private String datasetVersionsDir;
 
     @Transactional
-    public ModelResultResponse getModelResults(Long modelId, int limit) {
+        public List<ModelResultItemResponse> getModelResults(Long modelId, int limit) {
         AiModel model = aiModelRepository.findById(modelId)
                 .orElseThrow(() -> new IllegalArgumentException("Không tìm thấy model: " + modelId));
 
         Path resultRootDir = resolveResultRootDir(model);
-        List<ModelResultItemResponse> items = collectImages(resultRootDir, limit);
-
-        return new ModelResultResponse(
-                model.getId(),
-                model.getDatasetVersionId(),
-                String.valueOf(model.getHyperparameters() == null ? null : model.getHyperparameters().get("datasetVersionName")),
-                resultRootDir.toString().replace('\\', '/'),
-                items
-        );
+                return collectImages(resultRootDir, limit);
     }
 
     @Transactional
@@ -95,15 +86,6 @@ public class RoiTrainingResultService {
             return preferred;
         }
 
-        if (model.getWeightsPath() != null && !model.getWeightsPath().isBlank()) {
-            Path weightsPath = Paths.get(model.getWeightsPath()).normalize();
-            if (Files.exists(weightsPath)) {
-                Path parent = weightsPath.getParent();
-                if (parent != null && parent.getParent() != null && Files.isDirectory(parent.getParent())) {
-                    return parent.getParent().normalize();
-                }
-            }
-        }
 
         throw new IllegalArgumentException("Không tìm thấy thư mục kết quả runs/job_" + model.getId());
     }
@@ -121,11 +103,7 @@ public class RoiTrainingResultService {
                     .limit(limit)
                     .forEach(path -> {
                         String relativePath = rootDir.relativize(path).toString().replace('\\', '/');
-                        String split = path.getParent() == null
-                                ? "result"
-                                : rootDir.relativize(path.getParent()).toString().replace('\\', '/');
                         result.add(new ModelResultItemResponse(
-                                split,
                                 path.getFileName().toString(),
                                 relativePath,
                                 null,

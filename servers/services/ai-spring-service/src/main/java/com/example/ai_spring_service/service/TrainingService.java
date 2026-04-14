@@ -23,7 +23,7 @@ import org.springframework.stereotype.Service;
 
 @Service
 @RequiredArgsConstructor
-public class TrainingOrchestratorService {
+public class TrainingService {
 
     private final Map<Long, JobState> jobs = new ConcurrentHashMap<>();
 

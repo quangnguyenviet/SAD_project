@@ -4,7 +4,7 @@ import { getTrainingModelResults, getTrainingResultImageUrl } from '../api/train
 
 export default function TrainingResultModal({ modelId, onClose }) {
   const [loading, setLoading] = useState(true)
-  const [data, setData] = useState(null)
+  const [items, setItems] = useState([])
   const [error, setError] = useState('')
 
   useEffect(() => {
@@ -12,7 +12,7 @@ export default function TrainingResultModal({ modelId, onClose }) {
       try {
         setLoading(true)
         const response = await getTrainingModelResults(modelId, 24)
-        setData(response)
+        setItems(Array.isArray(response) ? response : [])
       } catch (err) {
         setError(err.message || 'Không tải được kết quả')
       } finally {
@@ -29,11 +29,6 @@ export default function TrainingResultModal({ modelId, onClose }) {
         <div className="flex items-center justify-between border-b border-gray-700 p-4">
           <div>
             <h3 className="text-lg font-bold text-white">Kết quả chi tiết model</h3>
-            {data && (
-              <p className="text-xs text-gray-400">
-                Dataset Version: {data.datasetVersionName} · Path: {data.storageUrl}
-              </p>
-            )}
           </div>
           <button onClick={onClose} className="text-gray-400 hover:text-white">
             <X size={24} />
@@ -44,20 +39,20 @@ export default function TrainingResultModal({ modelId, onClose }) {
           {loading && <p className="text-gray-400">Đang tải dữ liệu...</p>}
           {error && <p className="text-red-400">{error}</p>}
 
-          {data && (
-            data.images.length > 0 ? (
+          {!loading && !error && (
+            items.length > 0 ? (
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-4">
-                {data.images.map((item) => (
+                {items.map((item) => (
                   <a
-                    key={`${item.split}-${item.fileName}-${item.imageUrl}`}
-                    href={getTrainingResultImageUrl(data.modelId, item.imageUrl)}
+                    key={`${item.fileName}-${item.imageUrl}`}
+                    href={getTrainingResultImageUrl(modelId, item.imageUrl)}
                     target="_blank"
                     rel="noreferrer"
                     className="group overflow-hidden rounded-lg border border-gray-700 bg-gray-800 transition-colors hover:border-indigo-500"
                   >
                     <div className="aspect-square bg-black">
                       <img
-                        src={getTrainingResultImageUrl(data.modelId, item.imageUrl)}
+                        src={getTrainingResultImageUrl(modelId, item.imageUrl)}
                         alt={item.fileName}
                         className="h-full w-full object-cover"
                         loading="lazy"
@@ -65,7 +60,6 @@ export default function TrainingResultModal({ modelId, onClose }) {
                     </div>
                     <div className="p-3">
                       <p className="truncate text-sm font-medium text-white">{item.fileName}</p>
-                      <p className="text-xs text-gray-400">Split: {item.split}</p>
                     </div>
                   </a>
                 ))}

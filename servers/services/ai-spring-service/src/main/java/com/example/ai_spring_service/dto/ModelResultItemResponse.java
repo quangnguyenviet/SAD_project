@@ -6,7 +6,6 @@ import lombok.Getter;
 @Getter
 @AllArgsConstructor
 public class ModelResultItemResponse {
-    private String split;
     private String fileName;
     private String imageUrl;
     private Integer width;

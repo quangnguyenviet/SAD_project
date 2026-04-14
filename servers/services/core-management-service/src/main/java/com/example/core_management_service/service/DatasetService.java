@@ -1,6 +1,5 @@
 package com.example.core_management_service.service;
 
-import com.example.core_management_service.dto.request.StartRoiTrainingRequest;
 import com.example.core_management_service.dto.request.CreateRoiDatasetVersionRequest;
 import com.example.core_management_service.dto.response.DatasetVersionDetailResponse;
 import com.example.core_management_service.dto.response.DatasetVersionItemResponse;
@@ -89,17 +88,6 @@ public class DatasetService {
                                 version.getImageSize(),
                                 version.getStorageUrl(),
                                 version.getCreatedAt()
-                );
-        }
-
-        @Transactional
-        public DatasetVersion createRoiDatasetVersion(StartRoiTrainingRequest request) {
-                return createRoiDatasetVersion(
-                        request.getDatasetVersionName(),
-                        request.getTrainRatio(),
-                        request.getValidationRatio(),
-                        request.getTestRatio(),
-                        request.getImageSize()
                 );
         }
 

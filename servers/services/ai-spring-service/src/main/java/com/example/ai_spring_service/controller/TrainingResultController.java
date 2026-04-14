@@ -1,7 +1,8 @@
 package com.example.ai_spring_service.controller;
 
-import com.example.ai_spring_service.dto.ModelResultResponse;
+import com.example.ai_spring_service.dto.ModelResultItemResponse;
 import com.example.ai_spring_service.service.RoiTrainingResultService;
+import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.core.io.FileSystemResource;
 import org.springframework.core.io.Resource;
@@ -26,7 +27,7 @@ public class TrainingResultController {
     public ResponseEntity<?> getModelResults(@PathVariable Long modelId,
                                              @RequestParam(value = "limit", defaultValue = "24") int limit) {
         try {
-            ModelResultResponse response = roiTrainingResultService.getModelResults(modelId, limit);
+            List<ModelResultItemResponse> response = roiTrainingResultService.getModelResults(modelId, limit);
             return ResponseEntity.ok(response);
         } catch (IllegalArgumentException ex) {
             return ResponseEntity.badRequest().body(ex.getMessage());

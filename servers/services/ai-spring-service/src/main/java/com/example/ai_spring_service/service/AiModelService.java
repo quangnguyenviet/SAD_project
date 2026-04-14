@@ -1,6 +1,6 @@
 package com.example.ai_spring_service.service;
 
-import com.example.ai_spring_service.dto.CoreDatasetVersionDetailResponse;
+import com.example.ai_spring_service.dto.DatasetVersionResponse;
 import com.example.ai_spring_service.entity.AiModel;
 import com.example.ai_spring_service.enums.TrainingJobStatus;
 import com.example.ai_spring_service.repository.AiModelRepository;
@@ -19,7 +19,7 @@ public class AiModelService {
 
     @Transactional
     public AiModel createQueuedModel(
-            CoreDatasetVersionDetailResponse datasetVersion,
+            DatasetVersionResponse datasetVersion,
             Long modelTypeId,
             String modelArchitecture,
             Integer epochs,
