@@ -1,4 +1,5 @@
 const BASE_URL = import.meta.env.VITE_CORE_API_URL || 'http://localhost:8082'
+const AI_SPRING_URL = import.meta.env.VITE_AI_SPRING_URL || 'http://localhost:8001'
 
 async function parseResponse(response, fallbackMessage) {
   if (!response.ok) {
@@ -9,8 +10,9 @@ async function parseResponse(response, fallbackMessage) {
 }
 
 export async function getRoiArchitectures() {
-  const response = await fetch(`${BASE_URL}/api/training/roi/architectures`)
-  return parseResponse(response, 'Không tải được danh sách kiến trúc model')
+  const response = await fetch(`${BASE_URL}/api/model-architectures?taskType=OBJECT_DETECTION`)
+  const data = await parseResponse(response, 'Không tải được danh sách kiến trúc model')
+  return data.map((item) => item.name)
 }
 
 export async function getRoiModelTypes() {
@@ -33,7 +35,7 @@ export async function startRoiTraining(payload) {
 }
 
 export async function getTrainingProgress(jobId) {
-  const response = await fetch(`${BASE_URL}/api/training/roi/jobs/${jobId}/progress`)
+  const response = await fetch(`${AI_SPRING_URL}/train/roi/${jobId}/progress`)
   return parseResponse(response, 'Không tải được tiến trình huấn luyện')
 }
 

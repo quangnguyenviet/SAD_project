@@ -6,7 +6,6 @@ import com.example.core_management_service.dto.response.StartRoiTrainingResponse
 import com.example.core_management_service.dto.response.TrainingProgressResponse;
 import com.example.core_management_service.service.RoiTrainingService;
 import jakarta.validation.Valid;
-import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -25,13 +24,6 @@ import org.springframework.web.bind.annotation.RestController;
 public class RoiTrainingController {
 
     private final RoiTrainingService roiTrainingService;
-
-    @GetMapping("/architectures")
-    public List<String> getArchitectures() {
-        return roiTrainingService.getModelArchitectures();
-    }
-
-
 
     @PostMapping("/start")
     public ResponseEntity<?> startTraining(@Valid @RequestBody StartRoiTrainingRequest request) {

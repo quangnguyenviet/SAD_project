@@ -70,12 +70,6 @@ public class RoiTrainingService {
     private final Map<Long, InMemoryProgress> progressStore = new ConcurrentHashMap<>();
     private final HttpClient httpClient = HttpClient.newHttpClient();
 
-    public List<String> getModelArchitectures() {
-        return List.of("YOLOv8", "YOLOv7", "YOLOv5", "RT-DETR");
-    }
-
-
-
     @Transactional
     public StartRoiTrainingResponse startTraining(StartRoiTrainingRequest request) {
         Dataset dataset = datasetRepository.findByName(DatasetNameEnum.ROI_DATASET.name())
