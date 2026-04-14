@@ -175,8 +175,6 @@ public class RoiTrainingService {
         try {
             Map<String, Object> payload = new HashMap<>();
             payload.put("jobId", jobId);
-            payload.put("datasetVersionId", version.getId());
-            payload.put("datasetVersionName", version.getName());
             payload.put("datasetStorageUrl", version.getStorageUrl());
             payload.put("dataYamlPath", version.getStorageUrl() + "/data.yaml");
             payload.put("modelArchitecture", request.getModelArchitecture());

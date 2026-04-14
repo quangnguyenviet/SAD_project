@@ -17,7 +17,6 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @RequestMapping("/train/roi")
 @RequiredArgsConstructor
-@CrossOrigin(origins = "*")
 public class TrainingController {
 
     private final TrainingOrchestratorService trainingOrchestratorService;
