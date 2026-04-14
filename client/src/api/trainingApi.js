@@ -15,7 +15,7 @@ export async function getRoiArchitectures() {
   return data.map((item) => item.name)
 }
 
-export async function getRoiModelTypes() {
+export async function getModelTypes() {
   const response = await fetch(`${BASE_URL}/api/models/types`)
   return parseResponse(response, 'Không tải được danh sách loại model')
 }

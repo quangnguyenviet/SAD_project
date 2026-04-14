@@ -11,7 +11,6 @@ import com.example.ai_spring_service.entity.AiModel;
 import com.example.ai_spring_service.enums.TrainingJobStatus;
 import com.example.ai_spring_service.service.AiModelService;
 import com.example.ai_spring_service.service.TrainingOrchestratorService;
-import java.util.Map;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -53,6 +52,7 @@ public class TrainingController {
                 }
                 datasetVersion = coreDatasetClient.getDatasetVersionById(request.getDatasetVersionId());
             } else {
+                // create new dataset version
                 datasetVersion = coreDatasetClient.createDatasetVersion(new CoreCreateDatasetVersionRequest(
                         request.getDatasetVersionName(),
                         request.getTrainRatio(),
@@ -68,6 +68,7 @@ public class TrainingController {
 
             AiModel model = aiModelService.createQueuedModel(
                     datasetVersion,
+                    request.getModelTypeId(),
                     request.getModelArchitecture(),
                     request.getEpochs(),
                     request.getBatchSize(),

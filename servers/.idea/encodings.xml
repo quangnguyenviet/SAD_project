@@ -4,6 +4,8 @@
     <file url="file://$PROJECT_DIR$/eureka-server/src/main/java" charset="UTF-8" />
     <file url="file://$PROJECT_DIR$/gateway/src/main/java" charset="UTF-8" />
     <file url="file://$PROJECT_DIR$/services/ai-spring-service/src/main/java" charset="UTF-8" />
+    <file url="file://$PROJECT_DIR$/services/architecture-service/src/main/java" charset="UTF-8" />
     <file url="file://$PROJECT_DIR$/services/core-management-service/src/main/java" charset="UTF-8" />
+    <file url="file://$PROJECT_DIR$/services/model-type-service/src/main/java" charset="UTF-8" />
   </component>
 </project>

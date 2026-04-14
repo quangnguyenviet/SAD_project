@@ -3,7 +3,7 @@ import { BoxSelect, PlaySquare, Type } from 'lucide-react'
 import { useNavigate, useParams } from 'react-router-dom'
 import {
   getRoiArchitectures,
-  getRoiModelTypes,
+  getModelTypes,
   getRoiDatasetVersions,
   getTrainingProgress,
   startRoiTraining,
@@ -80,7 +80,7 @@ export default function TrainingView() {
   useEffect(() => {
     const loadModelTypes = async () => {
       try {
-        const data = await getRoiModelTypes()
+        const data = await getModelTypes()
         setModelTypes(data)
         if (data.length > 0) {
           const hasDetectField = data.some((item) => item.name === 'DETECT_FIELD')
@@ -170,6 +170,11 @@ export default function TrainingView() {
       setMessage('Vui lòng chọn dataset version có sẵn.')
       return
     }
+    const selectedModelType = modelTypes.find((mt) => mt.name === modelType)
+    if (!selectedModelType?.id) {
+      setMessage('Model type không hợp lệ')
+      return
+    }
 
     try {
       setIsLoading(true)
@@ -179,6 +184,7 @@ export default function TrainingView() {
         modelArchitecture: selectedArchitecture,
         epochs: Number(epochs),
         batchSize: Number(batchSize),
+        modelTypeId: selectedModelType.id,
       }
 
       if (datasetVersionMode === 'existing') {

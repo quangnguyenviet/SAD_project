@@ -7,6 +7,7 @@ import lombok.Setter;
 @Setter
 public class StartRoiTrainingClientRequest {
     private Boolean useExistingVersion;
+    private Long modelTypeId;
     private Long datasetVersionId;
     private String datasetVersionName;
     private Double trainRatio;

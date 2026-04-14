@@ -1,0 +1,13 @@
+CREATE TABLE model_architectures (
+    id BIGSERIAL PRIMARY KEY,
+    name VARCHAR(255) NOT NULL UNIQUE,
+    task_type VARCHAR(50) NOT NULL
+);
+
+INSERT INTO model_architectures (name, task_type) VALUES
+('YOLOv8', 'OBJECT_DETECTION'),
+('YOLOv7', 'OBJECT_DETECTION'),
+('YOLOv5', 'OBJECT_DETECTION'),
+('RT-DETR', 'OBJECT_DETECTION'),
+('VietOCR', 'OCR')
+ON CONFLICT (name) DO NOTHING;

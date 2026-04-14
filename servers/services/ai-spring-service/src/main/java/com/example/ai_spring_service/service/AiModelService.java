@@ -2,10 +2,8 @@ package com.example.ai_spring_service.service;
 
 import com.example.ai_spring_service.dto.CoreDatasetVersionDetailResponse;
 import com.example.ai_spring_service.entity.AiModel;
-import com.example.ai_spring_service.entity.ModelType;
 import com.example.ai_spring_service.enums.TrainingJobStatus;
 import com.example.ai_spring_service.repository.AiModelRepository;
-import com.example.ai_spring_service.repository.ModelTypeRepository;
 import jakarta.transaction.Transactional;
 import java.time.LocalDateTime;
 import java.util.LinkedHashMap;
@@ -18,24 +16,25 @@ import org.springframework.stereotype.Service;
 public class AiModelService {
 
     private final AiModelRepository aiModelRepository;
-    private final ModelTypeRepository modelTypeRepository;
 
     @Transactional
     public AiModel createQueuedModel(
             CoreDatasetVersionDetailResponse datasetVersion,
+            Long modelTypeId,
             String modelArchitecture,
             Integer epochs,
             Integer batchSize,
             Integer imageSize,
             Boolean useExistingVersion
     ) {
-        ModelType modelType = modelTypeRepository.findByNameIgnoreCase("DETECT_FIELD")
-                .orElseThrow(() -> new IllegalArgumentException("Không tìm thấy model type: DETECT_FIELD"));
+        if (modelTypeId == null || modelTypeId <= 0) {
+            throw new IllegalArgumentException("Thiếu modelTypeId hợp lệ");
+        }
 
         AiModel model = new AiModel();
         model.setName("model_" + System.currentTimeMillis());
         model.setDatasetVersionId(datasetVersion.id());
-        model.setModelTypeId(modelType.getId());
+        model.setModelTypeId(modelTypeId);
         model.setArchitecture(modelArchitecture);
         model.setStatus(TrainingJobStatus.QUEUED);
 

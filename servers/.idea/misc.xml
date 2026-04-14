@@ -8,6 +8,8 @@
         <option value="$PROJECT_DIR$/services/core-management-service/pom.xml" />
         <option value="$PROJECT_DIR$/eureka-server/pom.xml" />
         <option value="$PROJECT_DIR$/services/ai-spring-service/pom.xml" />
+        <option value="$PROJECT_DIR$/services/model-type-service/pom.xml" />
+        <option value="$PROJECT_DIR$/services/architecture-service/pom.xml" />
       </list>
     </option>
   </component>

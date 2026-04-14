@@ -11,6 +11,16 @@ public class GatewayRouteConfig {
     @Bean
     public RouteLocator customRoutes(RouteLocatorBuilder builder) {
         return builder.routes()
+                // Model type API -> model-type-service
+                .route("model-type-api", r -> r
+                    .path("/api/models/types", "/api/models/types/**")
+                    .uri("lb://model-type-service"))
+
+                // Architecture API -> architecture-service
+                .route("architecture-api", r -> r
+                    .path("/api/model-architectures/**")
+                    .uri("lb://architecture-service"))
+
                 // Tất cả REST API hiện tại đang expose ở core-management-service
                 .route("core-api", r -> r
                     .path("/api/**")
