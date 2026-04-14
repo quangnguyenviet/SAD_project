@@ -27,7 +27,7 @@ public class DatasetController {
     @GetMapping("/roi/dataset-versions")
     public ResponseEntity<?> getRoiDatasetVersions() {
         try {
-            List<DatasetVersionItemResponse> response = datasetService.getRoiDatasetVersions();
+            List<?> response = datasetService.getRoiDatasetVersions();
             return ResponseEntity.ok(response);
         } catch (IllegalArgumentException ex) {
             return ResponseEntity.badRequest().body(ex.getMessage());

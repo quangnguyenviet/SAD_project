@@ -345,16 +345,6 @@ export default function TrainingView() {
                         placeholder="Ví dụ: roi_v_2026_04_13"
                       />
                     </div>
-                    <div className="space-y-1">
-                      <label className="text-sm font-medium text-gray-300">Image size</label>
-                      <input
-                        className="w-full rounded-lg border border-gray-700 bg-gray-900 px-3 py-2 text-white"
-                        type="number"
-                        value={imageSize}
-                        onChange={(e) => setImageSize(e.target.value)}
-                        placeholder="640"
-                      />
-                    </div>
                   </div>
 
                   <div className="space-y-3 rounded-lg border border-gray-700 bg-gray-900 p-4">
@@ -442,6 +432,16 @@ export default function TrainingView() {
                     value={batchSize}
                     onChange={(e) => setBatchSize(e.target.value)}
                     placeholder="Ví dụ: 16"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <label className="text-sm font-medium text-gray-300">Image size</label>
+                  <input
+                    className="w-full rounded-lg border border-gray-700 bg-gray-900 px-3 py-2 text-white"
+                    type="number"
+                    value={imageSize}
+                    onChange={(e) => setImageSize(e.target.value)}
+                    placeholder="Ví dụ: 640"
                   />
                 </div>
               </div>

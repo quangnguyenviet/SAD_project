@@ -45,24 +45,24 @@ public class DatasetService {
         @Value("${app.storage.dataset-versions-dir:uploads/dataset-versions}")
         private String datasetVersionsDir;
 
-    public List<DatasetVersionItemResponse> getRoiDatasetVersions() {
+    public List<DatasetVersion> getRoiDatasetVersions() {
         Dataset dataset = datasetRepository.findByName(DatasetNameEnum.ROI_DATASET.name())
                 .orElseThrow(() -> new IllegalArgumentException("Không tìm thấy dataset: " + DatasetNameEnum.ROI_DATASET.name()));
 
-        return datasetVersionRepository.findByDatasetIdOrderByCreatedAtDesc(dataset.getId())
-                .stream()
-                .map(v -> new DatasetVersionItemResponse(
-                        v.getId(),
-                        dataset.getId(),
-                        dataset.getName(),
-                        v.getName(),
-                        v.getTrainRatio(),
-                        v.getValidationRatio(),
-                        v.getTestRatio(),
-                        v.getImageSize(),
-                        v.getCreatedAt()
-                ))
-                .toList();
+        return datasetVersionRepository.findByDatasetIdOrderByCreatedAtDesc(dataset.getId());
+//                .stream()
+//                .map(v -> new DatasetVersionItemResponse(
+//                        v.getId(),
+//                        dataset.getId(),
+//                        dataset.getName(),
+//                        v.getName(),
+//                        v.getTrainRatio(),
+//                        v.getValidationRatio(),
+//                        v.getTestRatio(),
+//                        v.getImageSize(),
+//                        v.getCreatedAt()
+//                ))
+//                .toList();
     }
 
     public DatasetVersion findById(Long id) {
