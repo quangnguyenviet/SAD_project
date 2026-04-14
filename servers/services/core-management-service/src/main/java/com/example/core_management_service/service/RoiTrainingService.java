@@ -10,7 +10,6 @@ import com.example.core_management_service.entity.Dataset;
 import com.example.core_management_service.entity.DatasetVersion;
 import com.example.core_management_service.entity.Image;
 import com.example.core_management_service.entity.ModelType;
-import com.example.core_management_service.entity.enums.DatasetType;
 import com.example.core_management_service.entity.enums.TrainingJobStatus;
 import com.example.core_management_service.enums.DatasetNameEnum;
 import com.example.core_management_service.repository.AnnotationRepository;
@@ -136,12 +135,12 @@ public class RoiTrainingService {
         hyperparameters.put("imageSize", trainingImageSize);
         hyperparameters.put("datasetStorageUrl", savedVersion.getStorageUrl());
         hyperparameters.put("useExistingVersion", useExistingVersion);
-        if (preparedDataset != null) {
-            hyperparameters.put("classNames", preparedDataset.classNames());
-            hyperparameters.put("imageCount", preparedDataset.imageCount());
-        }
+//        if (preparedDataset != null) {
+//            hyperparameters.put("classNames", preparedDataset.classNames());
+//            hyperparameters.put("imageCount", preparedDataset.imageCount());
+//        }
         model.setHyperparameters(hyperparameters);
-        model.setLogs("Job đã được tạo và đang chờ xử lý...");
+//        model.setLogs("Job đã được tạo và đang chờ xử lý...");
         model.setIsActive(false);
         AiModel savedModel = aiModelRepository.save(model);
 

@@ -2,7 +2,6 @@ package com.example.core_management_service.controller;
 
 import com.example.core_management_service.dto.request.StartRoiTrainingRequest;
 import com.example.core_management_service.dto.request.TrainingCallbackRequest;
-import com.example.core_management_service.dto.response.DatasetVersionItemResponse;
 import com.example.core_management_service.dto.response.StartRoiTrainingResponse;
 import com.example.core_management_service.dto.response.TrainingProgressResponse;
 import com.example.core_management_service.service.RoiTrainingService;
