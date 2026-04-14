@@ -1,6 +1,8 @@
 package com.example.core_management_service.service;
 
 import com.example.core_management_service.dto.request.StartRoiTrainingRequest;
+import com.example.core_management_service.dto.request.CreateRoiDatasetVersionRequest;
+import com.example.core_management_service.dto.response.DatasetVersionDetailResponse;
 import com.example.core_management_service.dto.response.DatasetVersionItemResponse;
 import com.example.core_management_service.entity.Annotation;
 import com.example.core_management_service.entity.Dataset;
@@ -69,36 +71,85 @@ public class DatasetService {
                 .orElseThrow(() -> new IllegalArgumentException("Không tìm thấy dataset với id: " + id));
     }
 
+        public DatasetVersionDetailResponse getRoiDatasetVersionDetail(Long id) {
+                DatasetVersion version = findById(id);
+                if (version.getDataset() == null || version.getDataset().getName() == null
+                                || !DatasetNameEnum.ROI_DATASET.name().equals(version.getDataset().getName())) {
+                        throw new IllegalArgumentException("Dataset version không thuộc ROI_DATASET: " + id);
+                }
+
+                return new DatasetVersionDetailResponse(
+                                version.getId(),
+                                version.getDataset().getId(),
+                                version.getDataset().getName(),
+                                version.getName(),
+                                version.getTrainRatio(),
+                                version.getValidationRatio(),
+                                version.getTestRatio(),
+                                version.getImageSize(),
+                                version.getStorageUrl(),
+                                version.getCreatedAt()
+                );
+        }
+
         @Transactional
         public DatasetVersion createRoiDatasetVersion(StartRoiTrainingRequest request) {
+                return createRoiDatasetVersion(
+                        request.getDatasetVersionName(),
+                        request.getTrainRatio(),
+                        request.getValidationRatio(),
+                        request.getTestRatio(),
+                        request.getImageSize()
+                );
+        }
+
+        @Transactional
+        public DatasetVersion createRoiDatasetVersion(CreateRoiDatasetVersionRequest request) {
+                return createRoiDatasetVersion(
+                        request.getDatasetVersionName(),
+                        request.getTrainRatio(),
+                        request.getValidationRatio(),
+                        request.getTestRatio(),
+                        request.getImageSize()
+                );
+        }
+
+        @Transactional
+        public DatasetVersion createRoiDatasetVersion(
+                String datasetVersionName,
+                Double trainRatio,
+                Double validationRatio,
+                Double testRatio,
+                Integer imageSize
+        ) {
                 Dataset dataset = datasetRepository.findByName(DatasetNameEnum.ROI_DATASET.name())
                                 .orElseThrow(() -> new IllegalArgumentException("Không tìm thấy dataset: " + DatasetNameEnum.ROI_DATASET.name()));
 
-                if (request.getDatasetVersionName() == null || request.getDatasetVersionName().isBlank()) {
+                if (datasetVersionName == null || datasetVersionName.isBlank()) {
                         throw new IllegalArgumentException("Vui lòng nhập tên dataset version mới");
                 }
-                if (request.getTrainRatio() == null || request.getValidationRatio() == null || request.getTestRatio() == null) {
+                if (trainRatio == null || validationRatio == null || testRatio == null) {
                         throw new IllegalArgumentException("Thiếu tỷ lệ train/validation/test");
                 }
-                if (request.getImageSize() == null) {
+                if (imageSize == null) {
                         throw new IllegalArgumentException("Thiếu image size");
                 }
 
-                validateRatios(request.getTrainRatio(), request.getValidationRatio(), request.getTestRatio());
+                validateRatios(trainRatio, validationRatio, testRatio);
 
-                if (datasetVersionRepository.existsByName(request.getDatasetVersionName())) {
-                        throw new IllegalArgumentException("Dataset version name đã tồn tại: " + request.getDatasetVersionName());
+                if (datasetVersionRepository.existsByName(datasetVersionName)) {
+                        throw new IllegalArgumentException("Dataset version name đã tồn tại: " + datasetVersionName);
                 }
 
-                PreparedDatasetVersion preparedDataset = buildYoloDatasetVersion(dataset, request);
+                PreparedDatasetVersion preparedDataset = buildYoloDatasetVersion(dataset, datasetVersionName, trainRatio, validationRatio, testRatio);
 
                 DatasetVersion version = new DatasetVersion();
                 version.setDataset(dataset);
-                version.setName(request.getDatasetVersionName());
-                version.setTrainRatio(request.getTrainRatio());
-                version.setValidationRatio(request.getValidationRatio());
-                version.setTestRatio(request.getTestRatio());
-                version.setImageSize(request.getImageSize());
+                version.setName(datasetVersionName);
+                version.setTrainRatio(trainRatio);
+                version.setValidationRatio(validationRatio);
+                version.setTestRatio(testRatio);
+                version.setImageSize(imageSize);
                 version.setStorageUrl(preparedDataset.storageUrl());
                 return datasetVersionRepository.save(version);
         }
@@ -110,7 +161,13 @@ public class DatasetService {
                 }
         }
 
-        private PreparedDatasetVersion buildYoloDatasetVersion(Dataset dataset, StartRoiTrainingRequest request) {
+        private PreparedDatasetVersion buildYoloDatasetVersion(
+                Dataset dataset,
+                String datasetVersionName,
+                Double trainRatio,
+                Double validationRatio,
+                Double testRatio
+        ) {
                 List<Image> images = imageRepository.findByDatasetId(dataset.getId());
                 if (images.isEmpty()) {
                         throw new IllegalArgumentException("Dataset không có ảnh để tạo version");
@@ -145,8 +202,8 @@ public class DatasetService {
                 Collections.shuffle(shuffled);
 
                 int total = shuffled.size();
-                int trainCount = (int) Math.floor(total * request.getTrainRatio());
-                int valCount = (int) Math.floor(total * request.getValidationRatio());
+                int trainCount = (int) Math.floor(total * trainRatio);
+                int valCount = (int) Math.floor(total * validationRatio);
                 if (trainCount + valCount > total) {
                         valCount = Math.max(0, total - trainCount);
                 }
@@ -162,7 +219,7 @@ public class DatasetService {
                 Path rootDir = Paths.get(
                                 datasetVersionsDir,
                                 slugify(dataset.getName()),
-                                slugify(request.getDatasetVersionName()) + "_" + System.currentTimeMillis()
+                                slugify(datasetVersionName) + "_" + System.currentTimeMillis()
                 ).toAbsolutePath().normalize();
 
                 Path imagesTrainDir = rootDir.resolve("images/train");

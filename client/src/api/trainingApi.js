@@ -26,7 +26,7 @@ export async function getRoiDatasetVersions() {
 }
 
 export async function startRoiTraining(payload) {
-  const response = await fetch(`${BASE_URL}/api/training/roi/start`, {
+  const response = await fetch(`${AI_SPRING_URL}/train/roi/start`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(payload),
@@ -40,10 +40,10 @@ export async function getTrainingProgress(jobId) {
 }
 
 export async function getTrainingModelResults(modelId, limit = 24) {
-  const response = await fetch(`${BASE_URL}/api/training/roi/models/${modelId}/results?limit=${limit}`)
+  const response = await fetch(`${AI_SPRING_URL}/train/roi/models/${modelId}/results?limit=${limit}`)
   return parseResponse(response, 'Không tải được kết quả model')
 }
 
 export function getTrainingResultImageUrl(modelId, relativePath) {
-  return `${BASE_URL}/api/training/roi/models/${modelId}/files?relativePath=${encodeURIComponent(relativePath)}`
+  return `${AI_SPRING_URL}/train/roi/models/${modelId}/files?relativePath=${encodeURIComponent(relativePath)}`
 }

@@ -2,13 +2,8 @@ package com.example.ai_spring_service.service;
 
 import com.example.ai_spring_service.dto.TrainRoiRequest;
 import com.example.ai_spring_service.dto.TrainingProgressResponse;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import java.io.BufferedReader;
 import java.io.InputStreamReader;
-import java.net.URI;
-import java.net.http.HttpClient;
-import java.net.http.HttpRequest;
-import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -22,10 +17,12 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
 @Service
+@RequiredArgsConstructor
 public class TrainingOrchestratorService {
 
     private final Map<Long, JobState> jobs = new ConcurrentHashMap<>();
@@ -39,14 +36,7 @@ public class TrainingOrchestratorService {
     @Value("${app.training.work-dir:}")
     private String workDir;
 
-    @Value("${app.core-callback.base-url:http://localhost:8082}")
-    private String coreCallbackBaseUrl;
-
-    @Value("${app.core-callback.secret:dev-callback-secret}")
-    private String coreCallbackSecret;
-
-    private final HttpClient httpClient = HttpClient.newHttpClient();
-    private final ObjectMapper objectMapper = new ObjectMapper();
+    private final AiModelService aiModelService;
 
     private static final Pattern EPOCH_PATTERN = Pattern.compile("EPOCH\\s+(\\d+)\\/(\\d+)", Pattern.CASE_INSENSITIVE);
 
@@ -79,6 +69,7 @@ public class TrainingOrchestratorService {
     private void runTrainingProcess(TrainRoiRequest request, JobState state) {
         state.status = "TRAINING";
         state.log("Bắt đầu train bằng ai-spring-service (ProcessBuilder)");
+        aiModelService.markTrainingStarted(request.jobId());
 
         try {
             String resolvedScript = resolveScriptPath();
@@ -133,31 +124,14 @@ public class TrainingOrchestratorService {
             state.errorMessage = ex.getMessage();
             state.log("Lỗi chạy training: " + ex.getMessage());
         } finally {
-            notifyCoreCallback(request.jobId(), state);
-        }
-    }
-
-    private void notifyCoreCallback(Long jobId, JobState state) {
-        try {
-            Map<String, Object> payload = new LinkedHashMap<>();
-            payload.put("status", state.status);
-            payload.put("currentEpoch", state.currentEpoch);
-            payload.put("progressPercent", state.progressPercent);
-            payload.put("logs", state.logs);
-            payload.put("metrics", state.metrics);
-            payload.put("weightsPath", state.weightsPath);
-            payload.put("errorMessage", state.errorMessage);
-
-            String json = objectMapper.writeValueAsString(payload);
-            HttpRequest request = HttpRequest.newBuilder()
-                    .uri(URI.create(coreCallbackBaseUrl + "/api/training/roi/jobs/" + jobId + "/callback"))
-                    .header("Content-Type", "application/json")
-                    .header("X-Callback-Secret", coreCallbackSecret)
-                    .POST(HttpRequest.BodyPublishers.ofString(json, StandardCharsets.UTF_8))
-                    .build();
-            httpClient.send(request, HttpResponse.BodyHandlers.ofString());
-        } catch (Exception ex) {
-            state.log("Gửi callback về core thất bại: " + ex.getMessage());
+            aiModelService.finalizeTraining(
+                    request.jobId(),
+                    state.status,
+                    state.metrics,
+                    state.weightsPath,
+                    state.errorMessage,
+                    String.join(System.lineSeparator(), state.logs)
+            );
         }
     }
 
@@ -213,7 +187,6 @@ public class TrainingOrchestratorService {
     }
 
     private static class JobState {
-        private final Long jobId;
         private Integer totalEpoch;
         private Integer currentEpoch;
         private Integer progressPercent;
@@ -224,7 +197,6 @@ public class TrainingOrchestratorService {
         private final Map<String, Object> metrics;
 
         private JobState(Long jobId, Integer totalEpoch) {
-            this.jobId = jobId;
             this.totalEpoch = totalEpoch;
             this.currentEpoch = 0;
             this.progressPercent = 0;
