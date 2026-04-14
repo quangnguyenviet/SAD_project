@@ -1,5 +1,6 @@
 package com.example.core_management_service.service;
 
+import com.example.core_management_service.client.AiSpringServiceClient;
 import com.example.core_management_service.dto.request.StartRoiTrainingRequest;
 import com.example.core_management_service.dto.request.TrainingCallbackRequest;
 import com.example.core_management_service.dto.response.StartRoiTrainingResponse;
@@ -22,10 +23,6 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.transaction.Transactional;
 import java.awt.image.BufferedImage;
 import java.io.IOException;
-import java.net.URI;
-import java.net.http.HttpClient;
-import java.net.http.HttpRequest;
-import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -57,17 +54,13 @@ public class RoiTrainingService {
     private final AiModelRepository aiModelRepository;
     private final ModelTypeRepository modelTypeRepository;
     private final ObjectMapper objectMapper;
-
-    @Value("${app.ai-service.base-url:http://localhost:8000}")
-    private String aiServiceBaseUrl;
+    private final AiSpringServiceClient aiSpringServiceClient;
 
     @Value("${app.ai-service.callback-secret:dev-callback-secret}")
     private String callbackSecret;
 
     @Value("${app.storage.dataset-versions-dir:uploads/dataset-versions}")
     private String datasetVersionsDir;
-
-    private final HttpClient httpClient = HttpClient.newHttpClient();
 
     @Transactional
     public StartRoiTrainingResponse startTraining(StartRoiTrainingRequest request) {
@@ -191,24 +184,14 @@ public class RoiTrainingService {
             payload.put("batchSize", request.getBatchSize());
             payload.put("imageSize", resolveTrainingImageSize(request, version));
 
-            String json = objectMapper.writeValueAsString(payload);
-            HttpRequest httpRequest = HttpRequest.newBuilder()
-                    .uri(URI.create(aiServiceBaseUrl + "/train/roi"))
-                    .header("Content-Type", "application/json")
-                    .POST(HttpRequest.BodyPublishers.ofString(json, StandardCharsets.UTF_8))
-                    .build();
-
-            HttpResponse<String> response = httpClient.send(httpRequest, HttpResponse.BodyHandlers.ofString());
-            if (response.statusCode() < 200 || response.statusCode() >= 300) {
-                throw new IllegalStateException("ai-spring-service trả về status " + response.statusCode() + ": " + response.body());
-            }
+            aiSpringServiceClient.startTraining(payload);
 
             aiModelRepository.findById(jobId).ifPresent(model -> {
-                model.setLogs(appendLog(model.getLogs(), "Đã gửi request huấn luyện sang ai-spring-service"));
+                model.setLogs(appendLog(model.getLogs(), "Đã gửi request huấn luyện sang ai-spring-service (Feign)"));
                 aiModelRepository.save(model);
             });
         } catch (Exception ex) {
-            throw new RuntimeException("Không gọi được ai-spring-service: " + ex.getMessage(), ex);
+            throw new RuntimeException("Không gọi được ai-spring-service qua Feign: " + ex.getMessage(), ex);
         }
     }
 
@@ -249,24 +232,15 @@ public class RoiTrainingService {
 
     private AiSpringProgressResponse fetchAiSpringProgress(Long jobId) {
         try {
-            HttpRequest request = HttpRequest.newBuilder()
-                    .uri(URI.create(aiServiceBaseUrl + "/train/roi/" + jobId + "/progress"))
-                    .GET()
-                    .build();
-            HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
-            if (response.statusCode() < 200 || response.statusCode() >= 300) {
-                return null;
-            }
+            Map<String, Object> response = aiSpringServiceClient.getTrainingProgress(jobId);
+            String status = String.valueOf(response.getOrDefault("status", "QUEUED"));
+            Integer currentEpoch = toInt(response.get("currentEpoch"));
+            Integer progressPercent = toInt(response.get("progressPercent"));
+            List<String> logs = (List<String>) response.getOrDefault("logs", List.of());
+            Map<String, Object> metrics = (Map<String, Object>) response.getOrDefault("metrics", Map.of());
+            String weightsPath = response.get("weightsPath") == null ? null : String.valueOf(response.get("weightsPath"));
 
-            Map<String, Object> payload = objectMapper.readValue(response.body(), Map.class);
-            String status = String.valueOf(payload.getOrDefault("status", "QUEUED"));
-            Integer currentEpoch = toInt(payload.get("currentEpoch"));
-            Integer progressPercent = toInt(payload.get("progressPercent"));
-            List<String> logs = (List<String>) payload.getOrDefault("logs", List.of());
-            Map<String, Object> metrics = (Map<String, Object>) payload.getOrDefault("metrics", Map.of());
-            String weightsPath = payload.get("weightsPath") == null ? null : String.valueOf(payload.get("weightsPath"));
-
-                return new AiSpringProgressResponse(
+            return new AiSpringProgressResponse(
                     status,
                     currentEpoch == null ? 0 : currentEpoch,
                     progressPercent == null ? 0 : progressPercent,

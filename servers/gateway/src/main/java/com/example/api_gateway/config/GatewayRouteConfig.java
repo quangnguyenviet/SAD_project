@@ -11,10 +11,16 @@ public class GatewayRouteConfig {
     @Bean
     public RouteLocator customRoutes(RouteLocatorBuilder builder) {
         return builder.routes()
-
-                .route("core-management-service", r -> r
-                    .path("/api/core/**")
+                // Tất cả REST API hiện tại đang expose ở core-management-service
+                .route("core-api", r -> r
+                    .path("/api/**")
                     .uri("lb://core-management-service"))
+
+                // Endpoint realtime training trực tiếp từ ai-spring-service
+                .route("ai-train", r -> r
+                    .path("/train/**")
+                    .uri("lb://ai-spring-service"))
+                
                 .build();
     }
 }
