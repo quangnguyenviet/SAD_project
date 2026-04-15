@@ -2,7 +2,6 @@ package com.example.core_management_service.controller;
 
 import com.example.core_management_service.dto.request.CreateRoiDatasetVersionRequest;
 import com.example.core_management_service.dto.response.DatasetVersionDetailResponse;
-import com.example.core_management_service.dto.response.DatasetVersionItemResponse;
 import com.example.core_management_service.entity.DatasetVersion;
 import com.example.core_management_service.service.DatasetService;
 import jakarta.validation.Valid;
@@ -37,7 +36,7 @@ public class DatasetController {
     @GetMapping("/roi/dataset-versions/{id}")
     public ResponseEntity<?> getRoiDatasetVersionById(@PathVariable Long id) {
         try {
-            DatasetVersionDetailResponse response = datasetService.getRoiDatasetVersionDetail(id);
+            DatasetVersion response = datasetService.getRoiDatasetVersionDetail(id);
             return ResponseEntity.ok(response);
         } catch (IllegalArgumentException ex) {
             return ResponseEntity.badRequest().body(ex.getMessage());
@@ -48,7 +47,7 @@ public class DatasetController {
     public ResponseEntity<?> createRoiDatasetVersion(@Valid @RequestBody CreateRoiDatasetVersionRequest request) {
         try {
             DatasetVersion created = datasetService.createRoiDatasetVersion(request);
-            DatasetVersionDetailResponse response = datasetService.getRoiDatasetVersionDetail(created.getId());
+            DatasetVersion response = datasetService.getRoiDatasetVersionDetail(created.getId());
             return ResponseEntity.ok(response);
         } catch (IllegalArgumentException ex) {
             return ResponseEntity.badRequest().body(ex.getMessage());

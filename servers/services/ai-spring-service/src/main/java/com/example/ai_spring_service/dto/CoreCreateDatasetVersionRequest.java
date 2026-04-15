@@ -4,7 +4,6 @@ public record CoreCreateDatasetVersionRequest(
         String datasetVersionName,
         Double trainRatio,
         Double validationRatio,
-        Double testRatio,
-        Integer imageSize
+        Double testRatio
 ) {
 }

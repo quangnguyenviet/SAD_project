@@ -1,0 +1,6 @@
+path: D:/school/se2_year4/sofware architecture and design/code/servers/uploads/dataset-versions/roi-dataset/quang_1776182600673
+train: images/train
+val: images/val
+test: images/test
+nc: 3
+names: ['dob', 'full_name', 'id_number']

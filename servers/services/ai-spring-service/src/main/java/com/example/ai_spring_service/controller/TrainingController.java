@@ -57,14 +57,11 @@ public class TrainingController {
                         request.getDatasetVersionName(),
                         request.getTrainRatio(),
                         request.getValidationRatio(),
-                        request.getTestRatio(),
-                        request.getImageSize()
+                        request.getTestRatio()
                 ));
             }
 
-            Integer trainingImageSize = request.getImageSize() != null
-                    ? request.getImageSize()
-                    : (datasetVersion.imageSize() == null ? 640 : datasetVersion.imageSize());
+            Integer trainingImageSize = request.getImageSize() != null ? request.getImageSize() : 640;
 
             AiModel model = aiModelService.createQueuedModel(
                     datasetVersion,

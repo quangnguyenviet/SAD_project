@@ -28,8 +28,9 @@ public class Annotation {
     @JoinColumn(name = "image_id", nullable = false)
     private Image image;
 
-    @Column(name = "label_class", nullable = false)
-    private String labelClass;
+    @ManyToOne(fetch = FetchType.LAZY, optional = false)
+    @JoinColumn(name = "label_class_id", nullable = false)
+    private LabelClass labelClass;
 
     @Column(name = "bbox_x")
     private Double bboxX;

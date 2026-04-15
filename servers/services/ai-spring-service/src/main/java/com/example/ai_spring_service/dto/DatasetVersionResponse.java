@@ -10,7 +10,6 @@ public record DatasetVersionResponse(
         Double trainRatio,
         Double validationRatio,
         Double testRatio,
-        Integer imageSize,
         String storageUrl,
         LocalDateTime createdAt
 ) {

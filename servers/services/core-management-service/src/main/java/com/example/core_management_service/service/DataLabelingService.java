@@ -5,10 +5,12 @@ import com.example.core_management_service.dto.response.UploadLabeledImageRespon
 import com.example.core_management_service.entity.Annotation;
 import com.example.core_management_service.entity.Dataset;
 import com.example.core_management_service.entity.Image;
+import com.example.core_management_service.entity.LabelClass;
 import com.example.core_management_service.entity.enums.DatasetType;
 import com.example.core_management_service.repository.AnnotationRepository;
 import com.example.core_management_service.repository.DatasetRepository;
 import com.example.core_management_service.repository.ImageRepository;
+import com.example.core_management_service.repository.LabelClassRepository;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.transaction.Transactional;
@@ -34,6 +36,7 @@ public class DataLabelingService {
     private final DatasetRepository datasetRepository;
     private final ImageRepository imageRepository;
     private final AnnotationRepository annotationRepository;
+    private final LabelClassRepository labelClassRepository;
     private final ObjectMapper objectMapper;
 
     @Value("${app.storage.upload-dir:uploads/annotations}")
@@ -94,9 +97,12 @@ public class DataLabelingService {
         Image savedImage = imageRepository.save(image);
 
         for (BoundingBoxRequest box : boxes) {
+            LabelClass resolvedLabelClass = labelClassRepository.findByNameIgnoreCase(box.getLabelClass())
+                    .orElseThrow(() -> new IllegalArgumentException("Không tìm thấy label class: " + box.getLabelClass()));
+
             Annotation annotation = new Annotation();
             annotation.setImage(savedImage);
-            annotation.setLabelClass(box.getLabelClass());
+            annotation.setLabelClass(resolvedLabelClass);
             annotation.setBboxX(box.getBboxX());
             annotation.setBboxY(box.getBboxY());
             annotation.setBboxWidth(box.getBboxWidth());

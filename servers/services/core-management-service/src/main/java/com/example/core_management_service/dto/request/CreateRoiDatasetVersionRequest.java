@@ -24,7 +24,4 @@ public class CreateRoiDatasetVersionRequest {
     @Min(0)
     @Max(1)
     private Double testRatio;
-
-    @Min(64)
-    private Integer imageSize;
 }

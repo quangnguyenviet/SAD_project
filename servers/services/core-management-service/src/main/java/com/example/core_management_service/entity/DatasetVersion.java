@@ -40,10 +40,6 @@ public class DatasetVersion {
 
     @Column(name = "test_ratio", nullable = false)
     private Double testRatio;
-
-    @Column(name = "image_size")
-    private Integer imageSize;
-
     @Column(name = "storage_url")
     private String storageUrl;
 

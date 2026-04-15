@@ -14,7 +14,6 @@ public class DatasetVersionDetailResponse {
     private Double trainRatio;
     private Double validationRatio;
     private Double testRatio;
-    private Integer imageSize;
     private String storageUrl;
     private LocalDateTime createdAt;
 }

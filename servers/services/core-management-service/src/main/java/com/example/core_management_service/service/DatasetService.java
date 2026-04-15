@@ -2,7 +2,6 @@ package com.example.core_management_service.service;
 
 import com.example.core_management_service.dto.request.CreateRoiDatasetVersionRequest;
 import com.example.core_management_service.dto.response.DatasetVersionDetailResponse;
-import com.example.core_management_service.dto.response.DatasetVersionItemResponse;
 import com.example.core_management_service.entity.Annotation;
 import com.example.core_management_service.entity.Dataset;
 import com.example.core_management_service.entity.DatasetVersion;
@@ -70,25 +69,11 @@ public class DatasetService {
                 .orElseThrow(() -> new IllegalArgumentException("Không tìm thấy dataset với id: " + id));
     }
 
-        public DatasetVersionDetailResponse getRoiDatasetVersionDetail(Long id) {
+        public DatasetVersion getRoiDatasetVersionDetail(Long id) {
                 DatasetVersion version = findById(id);
-                if (version.getDataset() == null || version.getDataset().getName() == null
-                                || !DatasetNameEnum.ROI_DATASET.name().equals(version.getDataset().getName())) {
-                        throw new IllegalArgumentException("Dataset version không thuộc ROI_DATASET: " + id);
-                }
+                return version;
 
-                return new DatasetVersionDetailResponse(
-                                version.getId(),
-                                version.getDataset().getId(),
-                                version.getDataset().getName(),
-                                version.getName(),
-                                version.getTrainRatio(),
-                                version.getValidationRatio(),
-                                version.getTestRatio(),
-                                version.getImageSize(),
-                                version.getStorageUrl(),
-                                version.getCreatedAt()
-                );
+
         }
 
         @Transactional
@@ -97,8 +82,7 @@ public class DatasetService {
                         request.getDatasetVersionName(),
                         request.getTrainRatio(),
                         request.getValidationRatio(),
-                        request.getTestRatio(),
-                        request.getImageSize()
+                           request.getTestRatio()
                 );
         }
 
@@ -107,8 +91,7 @@ public class DatasetService {
                 String datasetVersionName,
                 Double trainRatio,
                 Double validationRatio,
-                Double testRatio,
-                Integer imageSize
+                Double testRatio
         ) {
                 Dataset dataset = datasetRepository.findByName(DatasetNameEnum.ROI_DATASET.name())
                                 .orElseThrow(() -> new IllegalArgumentException("Không tìm thấy dataset: " + DatasetNameEnum.ROI_DATASET.name()));
@@ -119,10 +102,6 @@ public class DatasetService {
                 if (trainRatio == null || validationRatio == null || testRatio == null) {
                         throw new IllegalArgumentException("Thiếu tỷ lệ train/validation/test");
                 }
-                if (imageSize == null) {
-                        throw new IllegalArgumentException("Thiếu image size");
-                }
-
                 validateRatios(trainRatio, validationRatio, testRatio);
 
                 if (datasetVersionRepository.existsByName(datasetVersionName)) {
@@ -137,7 +116,6 @@ public class DatasetService {
                 version.setTrainRatio(trainRatio);
                 version.setValidationRatio(validationRatio);
                 version.setTestRatio(testRatio);
-                version.setImageSize(imageSize);
                 version.setStorageUrl(preparedDataset.storageUrl());
                 return datasetVersionRepository.save(version);
         }
@@ -169,7 +147,9 @@ public class DatasetService {
                                 .collect(Collectors.groupingBy(a -> a.getImage().getId()));
 
                 List<String> classNames = annotations.stream()
-                                .map(Annotation::getLabelClass)
+                                .map(annotation -> annotation.getLabelClass() == null
+                                                ? null
+                                                : annotation.getLabelClass().getName())
                                 .filter(Objects::nonNull)
                                 .map(String::trim)
                                 .filter(s -> !s.isBlank())
@@ -284,7 +264,8 @@ public class DatasetService {
                                         continue;
                                 }
 
-                                Integer classIndex = classToIndex.get(annotation.getLabelClass());
+                                String labelName = annotation.getLabelClass() == null ? null : annotation.getLabelClass().getName();
+                                Integer classIndex = labelName == null ? null : classToIndex.get(labelName);
                                 if (classIndex == null) {
                                         continue;
                                 }

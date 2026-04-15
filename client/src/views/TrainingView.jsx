@@ -326,7 +326,7 @@ export default function TrainingView() {
                     {existingVersions.length === 0 && <option value="">Không có dataset version</option>}
                     {existingVersions.map((v) => (
                       <option key={v.id} value={v.id}>
-                        {v.name} (imgSize: {v.imageSize}, t/v/test: {v.trainRatio}/{v.validationRatio}/{v.testRatio})
+                        {v.name} (t/v/test: {v.trainRatio}/{v.validationRatio}/{v.testRatio})
                       </option>
                     ))}
                   </select>
