@@ -6,7 +6,7 @@ import lombok.Getter;
 
 @Getter
 @AllArgsConstructor
-public class DatasetVersionItemResponse {
+public class DatasetVersionResponse {
     private Long id;
     private Long datasetId;
     private String datasetName;
@@ -14,5 +14,6 @@ public class DatasetVersionItemResponse {
     private Double trainRatio;
     private Double validationRatio;
     private Double testRatio;
+    private String storageUrl;
     private LocalDateTime createdAt;
 }

@@ -1,7 +1,7 @@
 package com.example.core_management_service.service;
 
 import com.example.core_management_service.dto.request.CreateRoiDatasetVersionRequest;
-import com.example.core_management_service.dto.response.DatasetVersionDetailResponse;
+import com.example.core_management_service.dto.response.DatasetVersionResponse;
 import com.example.core_management_service.entity.Annotation;
 import com.example.core_management_service.entity.Dataset;
 import com.example.core_management_service.entity.DatasetVersion;
@@ -44,24 +44,24 @@ public class DatasetService {
         @Value("${app.storage.dataset-versions-dir:uploads/dataset-versions}")
         private String datasetVersionsDir;
 
-    public List<DatasetVersion> getRoiDatasetVersions() {
+    public List<?> getRoiDatasetVersions() {
         Dataset dataset = datasetRepository.findByName(DatasetNameEnum.ROI_DATASET.name())
                 .orElseThrow(() -> new IllegalArgumentException("Không tìm thấy dataset: " + DatasetNameEnum.ROI_DATASET.name()));
 
-        return datasetVersionRepository.findByDatasetIdOrderByCreatedAtDesc(dataset.getId());
-//                .stream()
-//                .map(v -> new DatasetVersionItemResponse(
-//                        v.getId(),
-//                        dataset.getId(),
-//                        dataset.getName(),
-//                        v.getName(),
-//                        v.getTrainRatio(),
-//                        v.getValidationRatio(),
-//                        v.getTestRatio(),
-//                        v.getImageSize(),
-//                        v.getCreatedAt()
-//                ))
-//                .toList();
+        return datasetVersionRepository.findByDatasetIdOrderByCreatedAtDesc(dataset.getId())
+                .stream()
+                .map(v -> new DatasetVersionResponse(
+                        v.getId(),
+                        dataset.getId(),
+                        dataset.getName(),
+                        v.getName(),
+                        v.getTrainRatio(),
+                        v.getValidationRatio(),
+                        v.getTestRatio(),
+                        v.getStorageUrl(),
+                        v.getCreatedAt()
+                ))
+                .toList();
     }
 
     public DatasetVersion findById(Long id) {
@@ -69,11 +69,19 @@ public class DatasetService {
                 .orElseThrow(() -> new IllegalArgumentException("Không tìm thấy dataset với id: " + id));
     }
 
-        public DatasetVersion getRoiDatasetVersionDetail(Long id) {
+        public DatasetVersionResponse getRoiDatasetVersionDetail(Long id) {
                 DatasetVersion version = findById(id);
-                return version;
-
-
+                return new DatasetVersionResponse(
+                        version.getId(),
+                        version.getDataset().getId(),
+                        version.getDataset().getName(),
+                        version.getName(),
+                        version.getTrainRatio(),
+                        version.getValidationRatio(),
+                        version.getTestRatio(),
+                        version.getStorageUrl(),
+                        version.getCreatedAt()
+                );
         }
 
         @Transactional

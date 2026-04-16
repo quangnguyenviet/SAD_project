@@ -26,6 +26,7 @@ export async function getRoiDatasetVersions() {
 }
 
 export async function startRoiTraining(payload) {
+  console.log("go here");
   const response = await fetch(`${AI_SPRING_URL}/train/roi/start`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },

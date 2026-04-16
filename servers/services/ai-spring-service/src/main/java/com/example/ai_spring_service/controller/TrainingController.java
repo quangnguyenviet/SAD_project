@@ -47,7 +47,9 @@ public class TrainingController {
         try {
             DatasetVersionResponse datasetVersion;
             if (Boolean.TRUE.equals(request.getUseExistingVersion())) {
+                System.out.println(request.getDatasetVersionId());
                 if (request.getDatasetVersionId() == null) {
+                    System.out.println("Dataset version ID is null");
                     throw new IllegalArgumentException("Vui lòng chọn dataset version có sẵn");
                 }
                 datasetVersion = dataClient.getDatasetVersionById(request.getDatasetVersionId());
